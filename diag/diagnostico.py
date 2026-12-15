@@ -13,7 +13,6 @@ app = QApplication(sys.argv)
 from widgets import fuentes; fuentes.inicializar()
 from services import almacen; almacen.guardar("aviso_notificaciones_mostrado", True)
 from notch.ventana import VentanaNotch
-from notch.tarjeta import PESTANA_BANDEJA
 v = VentanaNotch(); v.show(); v._menu_abierto = True
 tmp = tempfile.mkdtemp()
 archivo = os.path.join(tmp, "informe.txt"); open(archivo, "w").write("hola")
@@ -69,8 +68,24 @@ def fin():
     print("[fin] la app sigue viva; fichas:", v.tarjeta.bandeja.rejilla.count(), flush=True)
     app.quit()
 
-pasos = [(2500, lambda: (v.abrir(), v.tarjeta.pestanas.set_actual(PESTANA_BANDEJA))),
-         (3500, meter), (6000, sacar), (16000, fin)]
+import base64
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+from PySide6.QtGui import QColor, QImage, QPainter
+
+def captura(tag):
+    img = QImage(v.size(), QImage.Format_ARGB32); img.fill(QColor("#3b5bdb"))
+    p = QPainter(img); p.drawPixmap(0, 0, v.grab()); p.end()
+    ba = QByteArray(); buf = QBuffer(ba); buf.open(QIODevice.WriteOnly); img.save(buf, "PNG")
+    print(f"PNG {tag} " + base64.b64encode(bytes(ba)).decode(), flush=True)
+
+def probar():
+    pag = v.tarjeta.microfono
+    pag._probar_microfono(); pag._probar_salida()
+    print(f"[microfono] prueba activa={pag._prueba.activa} pico_salida={pag.salida.nivel}", flush=True)
+
+pasos = [(2500, lambda: (v.abrir(), v.tarjeta.pestanas.set_actual(2))), (3500, probar),
+         (5000, lambda: captura("microfono")), (5200, lambda: v.tarjeta.pestanas.set_actual(1)),
+         (6500, lambda: captura("controles")), (7000, fin)]
 for t, f in pasos:
     QTimer.singleShot(t, f)
 app.exec()

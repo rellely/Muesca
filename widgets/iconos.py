@@ -40,6 +40,9 @@ GLIFOS = {
     "carpeta": "\uE8B7",
     "repetir": "\uE8EE",       # RepeatAll
     "flecha_abajo": "\uE70D",  # ChevronDown
+    "flecha_derecha": "\uE76C",  # ChevronRight
+    "auriculares": "\uE7F6",   # Headphone
+    "camara": "\uE722",        # Camera
     "portapapeles": "\uE77F",  # Paste
     "copiar": "\uE8C8",        # Copy
     "texto": "\uE8D2",         # TextBulletListSquare... (párrafo)

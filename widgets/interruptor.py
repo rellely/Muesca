@@ -11,17 +11,25 @@ AZUL = QColor(10, 132, 255)
 
 
 class Interruptor(QWidget):
+    """
+    Mosaico de ajuste rápido: icono en círculo, nombre y estado. Activo se tiñe
+    de azul. Con `flecha=True` muestra "›" a la derecha (emite `mas`).
+    """
     pulsado = Signal()
+    mas = Signal()
 
-    def __init__(self, nombre: str, glifo: str, color_activo: QColor = AZUL, parent=None):
+    def __init__(self, nombre: str, glifo: str, color_activo: QColor = AZUL, flecha: bool = False,
+                 parent=None):
         super().__init__(parent)
-        self.nombre, self.glifo, self.color_activo = nombre, glifo, color_activo
+        self.nombre, self.glifo, self.color_activo, self.flecha = nombre, glifo, color_activo, flecha
         self.activo = False
         self.estado = "Desactivado"
         self.disponible = True
-        self.setFixedHeight(50)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMinimumHeight(56)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+        self._sobre_flecha = False
 
     def set_estado(self, activo: bool, estado: str | None = None, disponible: bool = True,
                    glifo: str | None = None) -> None:
@@ -29,17 +37,31 @@ class Interruptor(QWidget):
         self.estado = estado or ("Activado" if activo else "Desactivado")
         if glifo:
             self.glifo = glifo
-        self.setCursor(Qt.CursorShape.PointingHandCursor if disponible else Qt.CursorShape.ArrowCursor)
+        self.setToolTip(f"{self.nombre}: {self.estado}")
         self.update()
 
+    def _zona_flecha(self) -> QRectF:
+        return QRectF(self.width() - 24, 0, 24, self.height()) if self.flecha else QRectF()
+
+    def mouseMoveEvent(self, e):
+        sobre = self._zona_flecha().contains(e.position())
+        if sobre != self._sobre_flecha:
+            self._sobre_flecha = sobre
+            self.update()
+
     def mouseReleaseEvent(self, e):
-        if self.disponible and e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+        if e.button() != Qt.MouseButton.LeftButton or not self.rect().contains(e.position().toPoint()):
+            return
+        if self._zona_flecha().contains(e.position()):
+            self.mas.emit()
+        elif self.disponible:
             self.pulsado.emit()
 
     def enterEvent(self, e):
         self.update()
 
     def leaveEvent(self, e):
+        self._sobre_flecha = False
         self.update()
 
     def paintEvent(self, _):
@@ -47,16 +69,28 @@ class Interruptor(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect())
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(255, 255, 255, 24 if self.underMouse() and self.disponible else 14))
+        if self.activo:
+            fondo = QColor(self.color_activo)
+            fondo.setAlpha(70 if self.underMouse() else 55)
+        else:
+            fondo = QColor(255, 255, 255, 30 if self.underMouse() and self.disponible else 20)
+        p.setBrush(fondo)
         p.drawRoundedRect(r, 14, 14)
         if not self.disponible:
             p.setOpacity(0.45)
-        circulo = QRectF(8, (r.height() - 34) / 2, 34, 34)
-        p.setBrush(self.color_activo if self.activo else QColor(255, 255, 255, 30))
+        lado = 26
+        circulo = QRectF(9, 9, lado, lado)
+        p.setBrush(self.color_activo if self.activo else QColor(255, 255, 255, 34))
         p.drawEllipse(circulo)
-        pintar_glifo(p, circulo, self.glifo, QColor(255, 255, 255), 14)
-        texto(p, QRectF(50, 7, r.width() - 56, 19), self.nombre, 12.5, QFont.Weight.DemiBold)
-        texto(p, QRectF(50, 25, r.width() - 56, 17), self.estado, 11, color=config.TEXTO_SECUNDARIO)
+        pintar_glifo(p, circulo, self.glifo, QColor(255, 255, 255), 12)
+        ancho = r.width() - 14 - (22 if self.flecha else 4)
+        texto(p, QRectF(10, circulo.bottom() + 3, ancho, 16), self.nombre, 11, QFont.Weight.DemiBold)
+        texto(p, QRectF(10, circulo.bottom() + 18, ancho, 14), self.estado, 10,
+              color=config.TEXTO_SECUNDARIO)
+        if self.flecha:
+            z = self._zona_flecha()
+            pintar_glifo(p, QRectF(z.left(), circulo.top(), z.width(), lado), "flecha_derecha",
+                         QColor(255, 255, 255, 230 if self._sobre_flecha else 140), 10)
         p.end()
 
 

@@ -1,6 +1,6 @@
 """
-Barra de pestañas: la activa muestra icono + texto sobre una pastilla clara;
-las demás, solo el icono (con su nombre como ayuda emergente).
+Barra de pestañas solo con iconos; la activa va sobre una pastilla clara.
+El nombre de cada una aparece como ayuda emergente al pasar el ratón.
 """
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
@@ -26,8 +26,7 @@ class BarraPestanas(QWidget):
         self._recalcular()
 
     def _recalcular(self) -> None:
-        self._anchos = [self._fm.horizontalAdvance(t) + 44 if i == self._actual else 34
-                        for i, (t, _) in enumerate(self._pestanas)]
+        self._anchos = [38] * len(self._pestanas)
         self.setFixedWidth(round(sum(self._anchos) + 4 * (len(self._pestanas) - 1)))
 
     @property
@@ -77,10 +76,5 @@ class BarraPestanas(QWidget):
                 p.setBrush(QColor(255, 255, 255, 34 if activa else 16))
                 p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
             color = QColor(255, 255, 255, 255 if activa else 150)
-            if activa:
-                pintar_glifo(p, QRectF(r.left() + 10, 0, 16, r.height()), glifo, color, 12)
-                p.setPen(color)
-                p.drawText(r.adjusted(30, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, texto)
-            else:
-                pintar_glifo(p, r, glifo, color, 13)
+            pintar_glifo(p, r, glifo, color, 14)
         p.end()

@@ -17,9 +17,9 @@ from services import win32
 log = logging.getLogger(__name__)
 
 MODOS = [
-    ("eficiencia", "Ahorro de energía", "961cc777-2547-4f9d-8174-7d86181b8a7a"),
+    ("eficiencia", "Batería", "961cc777-2547-4f9d-8174-7d86181b8a7a"),
     ("equilibrado", "Equilibrado", "00000000-0000-0000-0000-000000000000"),
-    ("rendimiento", "Máximo rendimiento", "ded574b5-45a0-4f42-8737-46345c09c238"),
+    ("rendimiento", "Rendimiento", "ded574b5-45a0-4f42-8737-46345c09c238"),
 ]
 
 

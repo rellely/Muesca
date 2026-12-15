@@ -1,19 +1,22 @@
 """
-Página de controles rápidos:
-  volumen y brillo (deslizadores), Wi-Fi, Bluetooth, micrófono, modo noche,
-  concentración y modo de energía.
+Página de controles rápidos.
+
+    ┌────┐┌────┐ ┌──────┐┌──────┐┌──────┐┌──────┐
+    │ 60%││ n/d│ │Wi-Fi›││ BT  ›││Noche ││Enfoq.│
+    │    ││    │ ├──────┤├──────┤├──────┤├──────┤
+    │████││    │ │Silen.││Sonido││Pant. ││Ajust.│
+    └─🔊─┘└─☀─┘ └──────┘└──────┘└──────┘└──────┘
+    [   Batería   |  Equilibrado  |  Rendimiento  ]
 """
-from PySide6.QtCore import QRectF, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 import config
-from services import brillo, concentracion, energia, microfono, modo_noche, radios
+from services import brillo, concentracion, energia, modo_noche, radios
 from services.audio import altavoces
 from services.energia import MODOS
-from widgets.boton_icono import BotonIcono
-from widgets.deslizador import Deslizador
-from widgets.dibujo import texto
+from widgets.deslizador_vertical import DeslizadorVertical
 from widgets.interruptor import Interruptor, Selector
 
 MORADO = QColor(94, 92, 230)
@@ -21,21 +24,8 @@ NARANJA = QColor(*config.NARANJA)
 ROJO = QColor(*config.ROJO)
 
 
-class _Porcentaje(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedWidth(42)
-        self.valor = ""
-
-    def set(self, v: str) -> None:
-        self.valor = v
-        self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        texto(p, QRectF(self.rect()), self.valor, 12, QFont.Weight.DemiBold, config.TEXTO_SECUNDARIO,
-              alin=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        p.end()
+def abrir(uri: str):
+    return lambda: QDesktopServices.openUrl(QUrl(uri))
 
 
 class PaginaControles(QWidget):
@@ -43,67 +33,66 @@ class PaginaControles(QWidget):
         super().__init__(parent)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(8)
+        lay.setSpacing(10)
 
-        # --- Volumen y brillo
-        def fila(glifo):
-            h = QHBoxLayout()
-            h.setSpacing(8)
-            boton = BotonIcono(glifo, 30, 14)
-            barra = Deslizador()
-            pct = _Porcentaje()
-            h.addWidget(boton)
-            h.addWidget(barra, 1)
-            h.addWidget(pct)
-            lay.addLayout(h)
-            return boton, barra, pct
-        self.b_vol, self.vol, self.pct_vol = fila("volumen")
-        self.b_brillo, self.brillo, self.pct_brillo = fila("brillo")
-        self.b_vol.setToolTip("Silenciar")
-        self.b_brillo.setEnabled(False)
-        lay.addSpacing(2)
+        fila = QHBoxLayout()
+        fila.setSpacing(8)
+        self.brillo = DeslizadorVertical("brillo")
+        self.vol = DeslizadorVertical("volumen")
+        for d in (self.brillo, self.vol):
+            d.setFixedWidth(58)
+            fila.addWidget(d)
+        fila.addSpacing(4)
 
-        # --- Interruptores
+        self.wifi = Interruptor("Wi-Fi", "wifi", flecha=True)
+        self.bt = Interruptor("Bluetooth", "bluetooth", flecha=True)
+        self.noche = Interruptor("Modo noche", "luna", NARANJA)
+        self.foco = Interruptor("Enfoque", "concentracion", MORADO)
+        self.silencio = Interruptor("Silenciar", "volumen", ROJO)
+        self.sonido = Interruptor("Sonido", "auriculares", flecha=True)
+        self.pantalla = Interruptor("Pantalla", "brillo")
+        self.ajustes = Interruptor("Ajustes", "ajustes")
+        self.ajustes.set_estado(False, "Windows")
+        self.pantalla.set_estado(False, "Ajustes")
         rejilla = QGridLayout()
         rejilla.setSpacing(8)
-        self.wifi = Interruptor("Wi-Fi", "wifi")
-        self.bt = Interruptor("Bluetooth", "bluetooth")
-        self.mic = Interruptor("Micrófono", "microfono", ROJO)
-        self.noche = Interruptor("Modo noche", "luna", NARANJA)
-        self.foco = Interruptor("Concentración", "concentracion", MORADO)
-        self.ajustes = Interruptor("Configuración", "ajustes")
-        self.ajustes.set_estado(False, "Abrir Windows")
-        self.mic.setToolTip("También con Ctrl+Alt+M desde cualquier aplicación")
-        for i, w in enumerate((self.wifi, self.bt, self.mic, self.noche, self.foco, self.ajustes)):
-            rejilla.addWidget(w, i // 3, i % 3)
-        rejilla.setColumnStretch(0, 1)
-        rejilla.setColumnStretch(1, 1)
-        rejilla.setColumnStretch(2, 1)
-        lay.addLayout(rejilla)
+        mosaicos = (self.wifi, self.bt, self.noche, self.foco,
+                    self.silencio, self.sonido, self.pantalla, self.ajustes)
+        for i, w in enumerate(mosaicos):
+            rejilla.addWidget(w, i // 4, i % 4)
+        for c in range(4):
+            rejilla.setColumnStretch(c, 1)
+        fila.addLayout(rejilla, 1)
+        lay.addLayout(fila, 1)
+
         self.energia = Selector([(m, n) for m, n, _ in MODOS])
         self.energia.setToolTip("Modo de energía de Windows")
         lay.addWidget(self.energia)
-        lay.addStretch(1)
 
         # --- Conexiones
-        self.vol.moviendo.connect(lambda v: (altavoces.set_volumen(v), self.pct_vol.set(f"{v * 100:.0f}%")))
-        self.b_vol.clicked.connect(self._silenciar)
+        self.vol.moviendo.connect(self._al_mover_volumen)
+        self.vol.pulsado_icono.connect(self._silenciar)
         self.brillo.moviendo.connect(lambda v: (brillo.servicio().poner(round(v * 100)),
-                                                self.pct_brillo.set(f"{v * 100:.0f}%")))
+                                                self.brillo.set_valor(v, f"{v * 100:.0f}%")))
         self.wifi.pulsado.connect(lambda: radios.servicio().alternar(radios.WIFI))
+        self.wifi.mas.connect(abrir("ms-settings:network-wifi"))
         self.bt.pulsado.connect(lambda: radios.servicio().alternar(radios.BLUETOOTH))
-        self.mic.pulsado.connect(microfono.servicio().alternar)
+        self.bt.mas.connect(abrir("ms-settings:bluetooth"))
         self.noche.pulsado.connect(modo_noche.servicio().alternar)
         self.foco.pulsado.connect(concentracion.servicio().alternar)
+        self.silencio.pulsado.connect(self._silenciar)
+        self.sonido.pulsado.connect(abrir("ms-settings:sound"))
+        self.sonido.mas.connect(abrir("ms-settings:sound"))
+        self.pantalla.pulsado.connect(abrir("ms-settings:display"))
+        self.ajustes.pulsado.connect(abrir("ms-settings:"))
         self.energia.elegido.connect(energia.servicio().poner)
-        self.ajustes.pulsado.connect(lambda: QDesktopServices.openUrl(QUrl("ms-settings:")))
-        for srv in (brillo.servicio(), radios.servicio(), microfono.servicio(), modo_noche.servicio(),
+        for srv in (brillo.servicio(), radios.servicio(), modo_noche.servicio(),
                     concentracion.servicio(), energia.servicio()):
             srv.cambiado.connect(self._refrescar)
 
         # El volumen puede cambiar desde fuera (teclas del teclado): releer mientras se ve
         self._reloj = QTimer(self)
-        self._reloj.timeout.connect(self._refrescar_volumen)
+        self._reloj.timeout.connect(self._refrescar_audio)
         self._refrescar()
 
     def showEvent(self, e):
@@ -112,39 +101,44 @@ class PaginaControles(QWidget):
         brillo.servicio().refrescar()
         energia.servicio().refrescar()
         self._refrescar()
+        self.sonido.set_estado(False, altavoces.nombre() or "Sin salida")
         super().showEvent(e)
 
     def hideEvent(self, e):
         self._reloj.stop()
         super().hideEvent(e)
 
+    def _al_mover_volumen(self, v: float) -> None:
+        altavoces.set_volumen(v)
+        if altavoces.silenciado():
+            altavoces.set_silencio(False)  # subir el volumen quita el silencio, como en Windows
+        self._refrescar_audio()
+
     def _silenciar(self) -> None:
         actual = altavoces.silenciado()
         if actual is not None:
             altavoces.set_silencio(not actual)
-        self._refrescar_volumen()
+        self._refrescar_audio()
 
-    def _refrescar_volumen(self) -> None:
+    def _refrescar_audio(self) -> None:
         v = altavoces.volumen()
         silenciado = bool(altavoces.silenciado())
-        self.vol.set_activo(v is not None)
-        if v is not None:
-            self.vol.set_valor(v)
-            self.pct_vol.set("Mudo" if silenciado else f"{v * 100:.0f}%")
+        if v is None:
+            self.vol.set_valor(None, "n/d")
+            self.silencio.set_estado(False, "Sin salida", disponible=False)
         else:
-            self.pct_vol.set("—")
-        self.b_vol.set_glifo("silencio" if silenciado else "volumen")
+            self.vol.set_valor(0.0 if silenciado else v, "Mudo" if silenciado else f"{v * 100:.0f}%")
+            self.silencio.set_estado(silenciado, "Silenciado" if silenciado else "Sonido activado",
+                                     glifo="silencio" if silenciado else "volumen")
+        self.vol.set_glifo("silencio" if silenciado else "volumen")
 
     def _refrescar(self) -> None:
-        self._refrescar_volumen()
+        self._refrescar_audio()
         b = brillo.servicio()
-        self.brillo.set_activo(b.disponible)
         if b.disponible and b.valor is not None:
-            self.brillo.set_valor(b.valor / 100)
-            self.pct_brillo.set(f"{b.valor}%")
+            self.brillo.set_valor(b.valor / 100, f"{b.valor}%")
         else:
-            self.pct_brillo.set("—")
-            self.brillo.setToolTip("No se puede controlar el brillo de esta pantalla")
+            self.brillo.set_valor(None, "n/d")
 
         r = radios.servicio()
         for w, tipo in ((self.wifi, radios.WIFI), (self.bt, radios.BLUETOOTH)):
@@ -152,13 +146,6 @@ class PaginaControles(QWidget):
                 w.set_estado(r.encendida(tipo))
             else:
                 w.set_estado(False, "No disponible", disponible=False)
-
-        m = microfono.servicio()
-        if m.silenciado is None:
-            self.mic.set_estado(False, "Sin micrófono", disponible=False)
-        else:
-            self.mic.set_estado(m.silenciado, "Silenciado" if m.silenciado else "Activo",
-                                glifo="mic_off" if m.silenciado else "microfono")
 
         self.noche.set_estado(modo_noche.servicio().activo)
         self.foco.set_estado(concentracion.servicio().activo)

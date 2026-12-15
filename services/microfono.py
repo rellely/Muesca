@@ -54,8 +54,11 @@ def _apps_usando_microfono() -> list[tuple[str, float]]:
                             fin = winreg.QueryValueEx(app, "LastUsedTimeStop")[0]
                     except OSError:
                         continue
+                    nombre = nombre_de(sub)
+                    if nombre.lower() in ("python", "pythonw"):
+                        continue  # la propia Muesca (prueba del micrófono)
                     if inicio and not fin:
-                        resultado.append((nombre_de(sub), (inicio - _DE_1601_A_1970) / 1e7))
+                        resultado.append((nombre, (inicio - _DE_1601_A_1970) / 1e7))
         except OSError:
             pass
 
