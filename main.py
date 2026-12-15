@@ -7,6 +7,7 @@ Uso:
 """
 import argparse
 import logging
+import os
 import sys
 
 from PySide6.QtCore import QDir, QLockFile
@@ -57,6 +58,9 @@ def main() -> int:
 
     _configurar_registro()
     _registrar_fallos_graves()
+    if sys.platform == "win32" and config.MOTOR_LETRAS == "freetype" and "QT_QPA_PLATFORM" not in os.environ:
+        # Mismo motor de letras que en Linux (opción del complemento de Windows de Qt)
+        os.environ["QT_QPA_PLATFORM"] = "windows:fontengine=freetype"
     logging.info("Arrancando con Python %s (%s)", sys.version.split()[0], sys.executable)
     app = QApplication(sys.argv)
     app.setApplicationName(config.NOMBRE_APP)

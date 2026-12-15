@@ -61,6 +61,11 @@ FONDO_SOLIDO = (0, 0, 0, 255)
 # Brillo sutil del contorno (RGBA).
 CONTORNO = (255, 255, 255, 26)
 
+# Motor de dibujo de letras en Windows:
+#   "freetype": igual que en Linux (más gruesas y suaves, como en las capturas de prueba)
+#   "windows":  el de Windows (DirectWrite: más finas, ajustadas a los píxeles)
+MOTOR_LETRAS = "freetype"
+
 # --- Colores y tipografía -----------------------------------------------------
 TEXTO = (255, 255, 255, 255)
 TEXTO_SECUNDARIO = (255, 255, 255, 150)
