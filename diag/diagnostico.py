@@ -11,6 +11,7 @@ logging.basicConfig(level=logging.INFO, format="LOG %(name)s: %(message)s", stre
 sys.excepthook = lambda t, v, tb: print("EXCEPCION:", "".join(traceback.format_exception(t, v, tb)), flush=True)
 app = QApplication(sys.argv)
 from widgets import fuentes; fuentes.inicializar()
+from services import almacen; almacen.guardar("aviso_notificaciones_mostrado", True)
 from notch.ventana import VentanaNotch
 from notch.tarjeta import PESTANA_BANDEJA
 v = VentanaNotch(); v.show(); v._menu_abierto = True
@@ -45,7 +46,7 @@ def ventana_explorador():
 def sacar():
     ficha = v.tarjeta.bandeja.rejilla.itemAt(0).widget()
     c = ficha.mapToGlobal(ficha.rect().center())
-    print(f"[sacar] ficha en {c.toTuple()}", flush=True)
+    print(f"[sacar] ficha en {c.toTuple()} visible={ficha.isVisible()} aviso={v.tarjeta.en_aviso}", flush=True)
 
     destino_xy = ventana_explorador()
     print(f"[sacar] ventana del Explorador en {destino_xy}", flush=True)
