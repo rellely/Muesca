@@ -37,16 +37,18 @@ RETARDO_CERRAR_MS = 280        # evita cierres por salir un instante
 SONDEO_RATON_MS = 30           # frecuencia de comprobación de la posición del ratón
 
 # --- Fondo / cristal ----------------------------------------------------------
-# "auto": intenta Acrylic (desenfoque en tiempo real) y si falla usa negro sólido.
-# "solido": fuerza negro sólido (bordes perfectamente suavizados).
+# "auto": desenfoque en tiempo real de lo que hay detrás (si se puede); si no, negro.
+# "solido": negro sólido. Úsalo si quieres que el notch salga en capturas y
+#           grabaciones (el desenfoque obliga a excluirlo de ellas).
 MODO_FONDO = "auto"
 
-# Color que Windows mezcla con el desenfoque Acrylic, formato 0xAABBGGRR.
-ACRYLIC_TINTE = 0x55000000
-# Capa oscura que pintamos encima del cristal para que el texto blanco se lea bien (RGBA).
-CRISTAL_CAPA = (10, 10, 12, 120)
+FPS_CRISTAL_CERRADO = 15       # capturas por segundo con el notch cerrado
+FPS_CRISTAL_ABIERTO = 30       # ... abierto o animándose
+DESENFOQUE_FACTOR = 10         # más alto = más desenfocado
+# Capa oscura sobre el desenfoque para que el texto blanco se lea bien (RGBA).
+CRISTAL_CAPA = (12, 12, 14, 150)
 FONDO_SOLIDO = (0, 0, 0, 255)
-# Brillo sutil del contorno (RGBA): disimula el borde del cristal.
+# Brillo sutil del contorno (RGBA).
 CONTORNO = (255, 255, 255, 26)
 
 # --- Colores y tipografía -----------------------------------------------------

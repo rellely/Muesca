@@ -7,17 +7,19 @@ Diseño técnico:
 - La forma visible se anima con la propiedad `progreso` (0 = pastilla,
   1 = tarjeta; con OutBack pasa un poco de 1 y vuelve: el rebote).
 - En Windows, cada fotograma se recorta la ventana a la forma con
-  SetWindowRgn: fuera de ella no hay cristal y los clics pasan a lo de debajo.
+  SetWindowRgn: fuera de ella los clics pasan a lo de debajo.
+- El cristal es una captura desenfocada de lo que hay detrás (services/cristal.py).
 - Abrir/cerrar se decide sondeando la posición del ratón (más fiable que
   enter/leave con una ventana que cambia de forma).
 """
 import logging
+import time
 from datetime import datetime
 
 from PySide6.QtCore import (Property, QEasingCurve, QPointF, QPropertyAnimation, QRect,
                             QRectF, Qt, QTimer, QVariantAnimation)
-from PySide6.QtGui import (QAction, QCursor, QGuiApplication, QPainter, QPen, QRegion,
-                           QTransform)
+from PySide6.QtGui import (QAction, QCursor, QGuiApplication, QPainter, QPen, QPixmap,
+                           QRegion, QTransform)
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QMenu, QWidget
 
 import config
@@ -73,6 +75,7 @@ class VentanaNotch(QWidget):
 
         # Animaciones
         self._anim = QPropertyAnimation(self, b"progreso", self)
+        self._anim.finished.connect(lambda: self._ajustar_fps_cristal())
         self._anim_ancho = QVariantAnimation(self)
         self._anim_ancho.setDuration(config.ANIM_ANCHO_MS)
         self._anim_ancho.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -95,8 +98,15 @@ class VentanaNotch(QWidget):
         # Crear el HWND ya (antes de mostrar) para aplicar cristal y región sin parpadeos
         self._hwnd = int(self.winId())
         win32.quitar_adornos_dwm(self._hwnd)
-        self._modo_fondo = cristal.aplicar_cristal(self._hwnd)
+        self._modo_fondo = cristal.preparar(self._hwnd)
         log.info("Modo de fondo: %s", self._modo_fondo)
+        self._fondo: QPixmap | None = None       # captura desenfocada
+        self._fondo_rect = QRectF()              # dónde va, en coordenadas de la ventana
+        self._medidas_fondo: list[float] = []
+        self._t_fondo = self._temporizador(1000 // config.FPS_CRISTAL_CERRADO,
+                                           self._capturar_fondo)
+        if self.es_cristal:
+            self._t_fondo.start()
 
         # Reaccionar a cambios de monitor principal, resolución o DPI
         app = QGuiApplication.instance()
@@ -117,7 +127,7 @@ class VentanaNotch(QWidget):
 
     @property
     def es_cristal(self) -> bool:
-        return self._modo_fondo in ("acrylic", "blur")
+        return self._modo_fondo == "desenfoque"
 
     # -------------------------------------------------------------- geometría
     def _rect_tarjeta_final(self) -> QRect:
@@ -174,10 +184,8 @@ class VentanaNotch(QWidget):
         if not win32.ES_WINDOWS or not hasattr(self, "_hwnd"):
             return
         dpr = self.devicePixelRatioF()
-        # Con cristal la región ES la forma (el borde del cristal queda en escalones de 1 px
-        # físico: limitación de Windows). En sólido se infla 2 px para que el
-        # suavizado que pinta Qt quede dentro y el borde se vea perfecto.
-        path = self._forma(0.0 if self.es_cristal else 2.0)
+        # Se infla 2 px para que el borde suavizado que pinta Qt quede dentro de la región
+        path = self._forma(2.0)
         poligono = path.toFillPolygon(QTransform.fromScale(dpr, dpr))
         puntos = tuple((round(pt.x()), round(pt.y())) for pt in poligono)
         if puntos == self._ultima_region:
@@ -207,6 +215,29 @@ class VentanaNotch(QWidget):
         self._ultima_region = None
         self._actualizar_region()
 
+    # ------------------------------------------------------------- cristal
+    def _capturar_fondo(self) -> None:
+        """Captura y desenfoca lo que hay detrás de la forma actual."""
+        cuerpo, _ = self._cuerpo_actual()
+        zona = cuerpo.adjusted(-config.OREJA - 2, 0, config.OREJA + 2, 2).toAlignedRect()
+        inicio = time.perf_counter()
+        pix = cristal.capturar_desenfocado(zona.translated(self.pos()))
+        if pix is None:
+            return
+        self._fondo, self._fondo_rect = pix, QRectF(zona)
+        self.update()
+        # Registrar el coste una vez, para poder comprobar el consumo
+        if len(self._medidas_fondo) < 60:
+            self._medidas_fondo.append((time.perf_counter() - inicio) * 1000)
+            if len(self._medidas_fondo) == 60:
+                log.info("Desenfoque: %.1f ms por captura de media",
+                         sum(self._medidas_fondo) / 60)
+
+    def _ajustar_fps_cristal(self) -> None:
+        en_reposo = not self._abierto and self._anim.state() != QPropertyAnimation.State.Running
+        fps = config.FPS_CRISTAL_CERRADO if en_reposo else config.FPS_CRISTAL_ABIERTO
+        self._t_fondo.setInterval(1000 // fps)
+
     # ------------------------------------------------------------ abrir/cerrar
     def abrir(self) -> None:
         if self._abierto:
@@ -231,6 +262,7 @@ class VentanaNotch(QWidget):
         self._anim.setDuration(max(120, round(ms * min(1.0, falta))))
         self._anim.setEasingCurve(curva)
         self._anim.start()
+        self._ajustar_fps_cristal()
 
     def _sondear_raton(self) -> None:
         if self._menu_abierto:
@@ -296,8 +328,14 @@ class VentanaNotch(QWidget):
 
         cuerpo, radio = self._cuerpo_actual()
         forma = construir_forma(cuerpo, radio, config.OREJA)
-        fondo = config.CRISTAL_CAPA if self.es_cristal else config.FONDO_SOLIDO
-        p.fillPath(forma, qcolor(fondo))
+        if self.es_cristal and self._fondo is not None:
+            p.save()
+            p.setClipPath(forma)
+            p.drawPixmap(self._fondo_rect, self._fondo, QRectF(self._fondo.rect()))
+            p.restore()
+            p.fillPath(forma, qcolor(config.CRISTAL_CAPA))
+        else:
+            p.fillPath(forma, qcolor(config.FONDO_SOLIDO))
         # Brillo muy sutil en el contorno (sin el borde superior)
         p.strokePath(construir_contorno(cuerpo.adjusted(0.5, 0, -0.5, -0.5), radio - 0.5,
                                         config.OREJA), QPen(qcolor(config.CONTORNO), 1.0))
