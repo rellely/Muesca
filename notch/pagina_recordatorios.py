@@ -4,10 +4,9 @@ completar / borrar.
 """
 from datetime import datetime, time, timedelta
 
-from PySide6.QtCore import QDateTime, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QDateTime, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter
-from PySide6.QtWidgets import (QComboBox, QDateTimeEdit, QHBoxLayout, QLineEdit, QScrollArea,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QDateTimeEdit, QHBoxLayout, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 import config
 from services import recordatorios as srv
@@ -16,7 +15,7 @@ from widgets import estilos, fuentes
 from widgets.boton_texto import BotonTexto
 from widgets.dibujo import texto
 from widgets.iconos import pintar_glifo
-from widgets.w_tareas import circulo_check
+from widgets.desplegable import ALTO_CAMPO, Desplegable
 
 DIAS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
@@ -48,57 +47,54 @@ def _opciones_rapidas() -> list[tuple[str, datetime | None]]:
 
 
 class FilaRecordatorio(QWidget):
-    completar = Signal(str)
+    """Un recordatorio: texto, cuándo y una papelera (única acción posible)."""
     borrar = Signal(str)
 
     def __init__(self, rec: Recordatorio, parent=None):
         super().__init__(parent)
         self.rec = rec
-        self.setFixedHeight(40)
+        self.setFixedHeight(42)
         self.setMouseTracking(True)
+        self._sobre_papelera = False
 
     def _zona_borrar(self) -> QRectF:
-        return QRectF(self.width() - 32, 0, 32, self.height())
-
-    def _zona_check(self) -> QRectF:
-        return QRectF(0, 0, 34, self.height())
+        return QRectF(self.width() - 38, 5, 32, 32)
 
     def mouseReleaseEvent(self, e):
-        if e.button() != Qt.MouseButton.LeftButton:
-            return
-        if self._zona_borrar().contains(e.position()):
+        if e.button() == Qt.MouseButton.LeftButton and self._zona_borrar().contains(e.position()):
             self.borrar.emit(self.rec.id)
-        elif self._zona_check().contains(e.position()):
-            self.completar.emit(self.rec.id)
 
     def mouseMoveEvent(self, e):
-        mano = self._zona_borrar().contains(e.position()) or self._zona_check().contains(e.position())
-        self.setCursor(Qt.CursorShape.PointingHandCursor if mano else Qt.CursorShape.ArrowCursor)
-
-    def enterEvent(self, e):
-        self.update()
+        sobre = self._zona_borrar().contains(e.position())
+        if sobre != self._sobre_papelera:
+            self._sobre_papelera = sobre
+            self.setCursor(Qt.CursorShape.PointingHandCursor if sobre else Qt.CursorShape.ArrowCursor)
+            self.update()
 
     def leaveEvent(self, e):
+        self._sobre_papelera = False
         self.update()
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect())
-        if self.underMouse():
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 14))
-            p.drawRoundedRect(r, 9, 9)
-        circulo_check(p, QPointF(17, r.center().y()), 8, False)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 12))
+        p.drawRoundedRect(r, 10, 10)
         vencido = self.rec.fecha <= datetime.now()
-        texto(p, QRectF(36, 3, r.width() - 80, 19), self.rec.texto, 13, QFont.Weight.Medium)
+        texto(p, QRectF(14, 4, r.width() - 60, 19), self.rec.texto, 13, QFont.Weight.Medium)
         detalle = cuando_legible(self.rec.fecha)
         if self.rec.repetir != "no":
             detalle += f" · {REPETICIONES[self.rec.repetir]}"
-        texto(p, QRectF(36, 20, r.width() - 80, 17), detalle, 11.5,
+        texto(p, QRectF(14, 21, r.width() - 60, 17), detalle, 11.5,
               color=config.ROJO if vencido else config.TEXTO_SECUNDARIO)
-        if self.underMouse():
-            pintar_glifo(p, self._zona_borrar(), "borrar", QColor(255, 255, 255, 170), 12)
+        papelera = self._zona_borrar()
+        if self._sobre_papelera:
+            p.setBrush(QColor(255, 69, 58, 50))
+            p.drawEllipse(papelera)
+        color = QColor(255, 105, 97) if self._sobre_papelera else QColor(255, 255, 255, 140)
+        pintar_glifo(p, papelera, "borrar", color, 13)
         p.end()
 
 
@@ -109,31 +105,37 @@ class PaginaRecordatorios(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
 
-        fila = QHBoxLayout()
-        fila.setSpacing(6)
+        # Fila 1: texto + Añadir
+        fila1 = QHBoxLayout()
+        fila1.setSpacing(8)
         self.entrada = QLineEdit()
         self.entrada.setPlaceholderText("Nuevo recordatorio…")
-        self.cuando = QComboBox()
-        self.repetir = QComboBox()
-        for clave, nombre in REPETICIONES.items():
-            self.repetir.addItem(nombre, clave)
+        self.entrada.setFont(fuentes.fuente(12.5))
+        self.entrada.setStyleSheet(estilos.CAMPO)
+        self.entrada.setFixedHeight(ALTO_CAMPO)
+        anadir = BotonTexto("Añadir", "anadir", destacado=True, alto=ALTO_CAMPO)
+        fila1.addWidget(self.entrada, 1)
+        fila1.addWidget(anadir)
+        lay.addLayout(fila1)
+
+        # Fila 2: cuándo (+ fecha si es personalizada) y repetición, a partes iguales
+        fila2 = QHBoxLayout()
+        fila2.setSpacing(8)
+        self.cuando = Desplegable()
         self.fecha = QDateTimeEdit()
         self.fecha.setCalendarPopup(True)
-        self.fecha.setDisplayFormat("dd/MM/yyyy HH:mm")
+        self.fecha.setDisplayFormat("dd/MM/yyyy  HH:mm")
+        self.fecha.setFont(fuentes.fuente(12.5))
+        self.fecha.setStyleSheet(estilos.CAMPO)
+        self.fecha.setFixedHeight(ALTO_CAMPO)
         self.fecha.hide()
-        anadir = BotonTexto("Añadir", "anadir", destacado=True, alto=30)
-        for w in (self.entrada, self.cuando, self.repetir, self.fecha):
-            w.setFont(fuentes.fuente(12.5))
-            w.setStyleSheet(estilos.CAMPO)
-        self.cuando.setFixedWidth(150)
-        self.repetir.setFixedWidth(118)
-        self.fecha.setFixedWidth(140)
-        fila.addWidget(self.entrada, 1)
-        fila.addWidget(self.cuando)
-        fila.addWidget(self.fecha)
-        fila.addWidget(self.repetir)
-        fila.addWidget(anadir)
-        lay.addLayout(fila)
+        self.repetir = Desplegable()
+        for clave, nombre in REPETICIONES.items():
+            self.repetir.addItem(nombre, clave)
+        fila2.addWidget(self.cuando, 1)
+        fila2.addWidget(self.fecha, 1)
+        fila2.addWidget(self.repetir, 1)
+        lay.addLayout(fila2)
 
         self.zona = QScrollArea()
         self.zona.setWidgetResizable(True)
@@ -141,8 +143,8 @@ class PaginaRecordatorios(QWidget):
         self.zona.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         contenido = QWidget()
         self.lista = QVBoxLayout(contenido)
-        self.lista.setContentsMargins(0, 0, 4, 0)
-        self.lista.setSpacing(2)
+        self.lista.setContentsMargins(0, 0, 0, 0)
+        self.lista.setSpacing(6)
         self.zona.setWidget(contenido)
         lay.addWidget(self.zona, 1)
 
@@ -192,7 +194,6 @@ class PaginaRecordatorios(QWidget):
         recs = srv.servicio().lista()
         for r in recs:
             fila = FilaRecordatorio(r)
-            fila.completar.connect(srv.servicio().completar)
             fila.borrar.connect(srv.servicio().borrar)
             self.lista.addWidget(fila)
         if not recs:

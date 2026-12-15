@@ -39,6 +39,7 @@ GLIFOS = {
     "cerrar": "\uE711",
     "carpeta": "\uE8B7",
     "repetir": "\uE8EE",       # RepeatAll
+    "flecha_abajo": "\uE70D",  # ChevronDown
 }
 
 # Iconos que se dibujan a mano (no hay glifo adecuado en la fuente)

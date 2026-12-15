@@ -95,7 +95,7 @@ class VentanaNotch(QWidget):
         self._temporizador(1000, self._actualizar_hora).start()
         self._temporizador(config.INTERVALO_BATERIA_MS, self._actualizar_bateria).start()
         self._temporizador(config.INTERVALO_ENCIMA_MS,
-                           lambda: win32.forzar_encima(self._hwnd)).start()
+                           self._reafirmar_encima).start()
         if demo:
             self._paso_demo = 0
             self._temporizador(2500, self._demo).start()
@@ -398,6 +398,12 @@ class VentanaNotch(QWidget):
             self.set_indicador("temporizador", activo)
         else:
             self.update()
+
+    def _reafirmar_encima(self) -> None:
+        # Con una lista desplegable, un calendario o un menú abiertos no se toca: si no,
+        # el notch se pondría por encima de ellos y los taparía.
+        if QApplication.activePopupWidget() is None:
+            win32.forzar_encima(self._hwnd)
 
     def _mantener_abierto(self) -> bool:
         """No cerrar si hay un aviso, un desplegable abierto o se está escribiendo."""
