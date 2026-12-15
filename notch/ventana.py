@@ -29,7 +29,7 @@ import config
 from notch.forma import construir_contorno, construir_forma
 from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
 from notch.tarjeta import PESTANA_BANDEJA, TarjetaContenido
-from services import (bandeja, concentracion, cristal, microfono, modo_noche, notificaciones,
+from services import (bandeja, captura, concentracion, cristal, microfono, modo_noche, notificaciones,
                       portapapeles, recordatorios, sonido, temporizador, win32)
 from services.recordatorios import REPETICIONES
 from services.temporizador import formato as formato_tiempo
@@ -135,6 +135,9 @@ class VentanaNotch(QWidget):
         recordatorios.servicio().vencido.connect(self._aviso_recordatorio)
         temporizador.servicio().terminado.connect(self._aviso_temporizador)
         temporizador.servicio().cambiado.connect(self._al_cambiar_temporizador)
+
+        # Captura de pantalla (botón en Inicio)
+        self.tarjeta.captura_pedida.connect(self._hacer_captura)
 
         # Portapapeles y bandeja (fase 4)
         portapapeles.servicio()  # empezar a vigilar el portapapeles desde el arranque
@@ -481,6 +484,21 @@ class VentanaNotch(QWidget):
         # el notch se pondría por encima de ellos y los taparía.
         if QApplication.activePopupWidget() is None:
             win32.forzar_encima(self._hwnd)
+
+    # ------------------------------------------------------- captura de pantalla
+    def _hacer_captura(self) -> None:
+        """Ocultar el notch un instante para que no salga, capturar y volver a mostrarlo."""
+        self.hide()
+        QTimer.singleShot(180, self._capturar_y_mostrar)
+
+    def _capturar_y_mostrar(self) -> None:
+        ok = captura.al_portapapeles()
+        self.show()
+        win32.forzar_encima(self._hwnd)
+        b = self.tarjeta.b_captura
+        b.setText("Copiada" if ok else "Error")
+        b.set_glifo("check" if ok else "cerrar")
+        QTimer.singleShot(1500, lambda: (b.setText("Captura"), b.set_glifo("camara")))
 
     # ------------------------------------------------------- arrastrar archivos
     @staticmethod

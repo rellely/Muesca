@@ -26,6 +26,7 @@ from services.bateria import EstadoBateria
 from services.musica import EstadoMusica
 from widgets import fuentes
 from widgets.iconos import pintar_bateria, qcolor
+from widgets.boton_texto import BotonTexto
 from widgets.pestanas import BarraPestanas
 from widgets.separador import Separador
 
@@ -188,6 +189,7 @@ class PaginaInicio(QWidget):
 class TarjetaContenido(QWidget):
     alto_cambiado = Signal(int)
     aviso_terminado = Signal()
+    captura_pedida = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -204,8 +206,16 @@ class TarjetaContenido(QWidget):
         self.pestanas = BarraPestanas(PESTANAS)
         self.mini = EstadoMini()
         self.mini.setFixedWidth(ANCHO_ESTADO)
+        # A la izquierda: botón de captura de pantalla (solo en Inicio)
         hueco = QWidget()
         hueco.setFixedWidth(ANCHO_ESTADO)
+        lay_hueco = QHBoxLayout(hueco)
+        lay_hueco.setContentsMargins(0, 0, 0, 0)
+        self.b_captura = BotonTexto("Captura", "camara", alto=28)
+        self.b_captura.setToolTip("Captura de toda la pantalla al portapapeles")
+        self.b_captura.clicked.connect(self.captura_pedida)
+        lay_hueco.addWidget(self.b_captura)
+        lay_hueco.addStretch(1)
         cab.addWidget(hueco)
         cab.addStretch(1)
         cab.addWidget(self.pestanas)
@@ -239,6 +249,7 @@ class TarjetaContenido(QWidget):
         return config.ALTO_AVISO if self._en_aviso else ALTOS[self.pestanas.actual]
 
     def _al_cambiar_pestana(self, i: int) -> None:
+        self.b_captura.setVisible(i == 0 and not self._en_aviso)
         if not self._en_aviso:
             self._pila.setCurrentIndex(i)
             if i == PESTANA_WIDGETS:
@@ -255,12 +266,14 @@ class TarjetaContenido(QWidget):
         self.aviso.mostrar(glifo, color, titulo, texto, detalle, botones)
         self._en_aviso = True
         self.pestanas.hide()
+        self.b_captura.hide()
         self._pila.setCurrentWidget(self.aviso)
         self.alto_cambiado.emit(self.alto_deseado())
 
     def cerrar_aviso(self) -> None:
         self._en_aviso = False
         self.pestanas.show()
+        self.b_captura.setVisible(self.pestanas.actual == 0)
         self._pila.setCurrentIndex(self.pestanas.actual)
         self.alto_cambiado.emit(self.alto_deseado())
 
