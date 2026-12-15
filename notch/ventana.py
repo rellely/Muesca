@@ -512,8 +512,9 @@ class VentanaNotch(QWidget):
         e.accept()
 
     def dragLeaveEvent(self, e):
-        self._arrastre_entrante = False
-        self.tarjeta.bandeja.set_resaltada(False)
+        if self._arrastre_entrante:
+            self._arrastre_entrante = False
+            self.tarjeta.bandeja.set_resaltada(False)
 
     def dropEvent(self, e):
         archivos = self._archivos_de(e)

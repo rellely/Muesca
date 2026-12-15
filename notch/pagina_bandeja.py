@@ -7,7 +7,8 @@ Página de la bandeja de archivos.
 import logging
 import os
 
-from PySide6.QtCore import QFileInfo, QMimeData, QPoint, QRectF, QSize, Qt, QUrl, Signal
+import shiboken6
+from PySide6.QtCore import QFileInfo, QMimeData, QPoint, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDrag, QFont, QImageReader, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QApplication, QFileIconProvider, QGridLayout, QHBoxLayout, QScrollArea,
                                QVBoxLayout, QWidget)
@@ -23,6 +24,7 @@ from widgets import fuentes
 
 log = logging.getLogger(__name__)
 COLUMNAS = 5
+_VIVOS: list = []
 _IMAGENES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
 _proveedor: QFileIconProvider | None = None
 
@@ -103,13 +105,18 @@ class FichaArchivo(QWidget):
         drag.setPixmap(self.grab().scaled(64, 61, Qt.AspectRatioMode.KeepAspectRatio,
                                           Qt.TransformationMode.SmoothTransformation))
         drag.setHotSpot(QPoint(32, 30))
+        # Algunos programas leen los datos DESPUÉS de soltar (copias en segundo plano):
+        # se mantienen vivos un minuto para que no lean memoria ya liberada.
+        _VIVOS.append((drag, datos))
+        QTimer.singleShot(60_000, lambda: _VIVOS.pop(0) if _VIVOS else None)
         self.arrastre.emit(True)
         log.info("Arrastrando fuera: %s", self.ruta)
         try:
             resultado = drag.exec(Qt.DropAction.CopyAction)  # solo copiar: el original nunca se mueve
             log.info("Arrastre terminado: %s", resultado)
         finally:
-            self.arrastre.emit(False)
+            if shiboken6.isValid(self):  # la ficha podría haberse borrado durante el arrastre
+                self.arrastre.emit(False)
 
     def enterEvent(self, e):
         self.setCursor(Qt.CursorShape.OpenHandCursor)
@@ -210,8 +217,17 @@ class PaginaBandeja(QWidget):
         self.zona.setWidget(contenido)
         lay.addWidget(self.zona, 1)
 
+        self._arrastrando = False
+        self._rehacer = False
+        self.arrastre.connect(self._al_arrastrar)
         srv.servicio().cambiado.connect(self._rellenar)
         self._rellenar()
+
+    def _al_arrastrar(self, activo: bool) -> None:
+        self._arrastrando = activo
+        if not activo and self._rehacer:
+            self._rehacer = False
+            QTimer.singleShot(0, self._rellenar)
 
     def set_resaltada(self, si: bool) -> None:
         """Mientras se arrastran archivos encima del notch."""
@@ -228,6 +244,10 @@ class PaginaBandeja(QWidget):
         super().showEvent(e)
 
     def _rellenar(self) -> None:
+        if self._arrastrando:
+            # No borrar la ficha que se está arrastrando: se rehace al terminar
+            self._rehacer = True
+            return
         while self.rejilla.count():
             w = self.rejilla.takeAt(0).widget()
             if w is not None:
