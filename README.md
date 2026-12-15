@@ -43,6 +43,10 @@ Para salir: **clic derecho en el notch → Salir**. Registros:
 > capturas: **no sale en capturas de pantalla, grabaciones ni al compartir
 > pantalla**. Si lo necesitas visible, pon `MODO_FONDO = "solido"` en `config.py`.
 
+> **Música y Control inteligente de aplicaciones:** la música se lee con la
+> API de Windows directamente (ctypes), sin los paquetes `winrt`/`winsdk`,
+> porque Windows 11 bloquea su archivo `.pyd` sin firmar.
+
 > El `.exe` que compila GitHub Actions lo bloquea el *Control inteligente de
 > aplicaciones* de Windows 11 por no estar firmado. Se resolverá en la fase 10.
 
