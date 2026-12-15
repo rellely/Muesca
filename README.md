@@ -47,6 +47,11 @@ Para salir: **clic derecho en el notch → Salir**. Registros:
 > API de Windows directamente (ctypes), sin los paquetes `winrt`/`winsdk`,
 > porque Windows 11 bloquea su archivo `.pyd` sin firmar.
 
+> **Controles rápidos:** el *modo noche* y la *concentración* son propios de
+> Muesca (la «Luz nocturna» y el «No molestar» de Windows no tienen API
+> pública). El modo noche es un filtro cálido que se quita al salir; la
+> concentración oculta las notificaciones en el notch y silencia los avisos.
+
 > El `.exe` que compila GitHub Actions lo bloquea el *Control inteligente de
 > aplicaciones* de Windows 11 por no estar firmado. Se resolverá en la fase 10.
 
@@ -64,7 +69,7 @@ Los datos (tareas, recordatorios, widgets fijados) se guardan en
 - [x] 1. Notch base con estilo, cristal y animaciones
 - [x] 2. Música (sin letras de canciones)
 - [x] 3. Widgets y recordatorios
-- [ ] 4. Portapapeles y bandeja de archivos
+- [x] 4. Portapapeles y bandeja de archivos
 - [ ] 5. Controles rápidos, micrófono y notificaciones
 - [ ] 6. Barra de tareas
 - [ ] 7. Modo juego

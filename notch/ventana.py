@@ -17,6 +17,8 @@ from datetime import datetime
 
 from PySide6.QtCore import (Property, QEasingCurve, QPointF, QPropertyAnimation, QRect,
                             QRectF, Qt, QThread, QTimer, QVariantAnimation)
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QImage, QPainter, QPen,
                            QPixmap, QRegion, QTransform)
 
@@ -147,6 +149,7 @@ class VentanaNotch(QWidget):
         microfono.servicio().cambiado.connect(self._al_cambiar_microfono)
         concentracion.servicio().cambiado.connect(self._actualizar_indicadores_fase5)
         notificaciones.servicio().nueva.connect(self._aviso_notificacion)
+        notificaciones.servicio().estado.connect(self._al_estado_notificaciones)
         QGuiApplication.instance().aboutToQuit.connect(modo_noche.servicio().desactivar)
         self._al_cambiar_microfono()
 
@@ -428,6 +431,18 @@ class VentanaNotch(QWidget):
         self._encolar_aviso("notificacion", QColor(10, 132, 255), nota.app or "Notificación",
                             nota.titulo, nota.texto, [("Cerrar", None, False)],
                             temporal_ms=config.NOTIFICACION_MS, con_sonido=False)
+
+    def _al_estado_notificaciones(self, acceso: str) -> None:
+        """Si Windows no deja leer las notificaciones, explicarlo una sola vez."""
+        from services import almacen
+        if acceso != "denegado" or almacen.cargar("aviso_notificaciones_mostrado", False):
+            return
+        almacen.guardar("aviso_notificaciones_mostrado", True)
+        abrir = lambda: QDesktopServices.openUrl(QUrl("ms-settings:privacy-notifications"))  # noqa: E731
+        self._encolar_aviso("notificacion", QColor(10, 132, 255), "Notificaciones",
+                            "Windows no deja leer las notificaciones",
+                            "Activa «Acceso a notificaciones» y vuelve a abrir Muesca",
+                            [("Abrir configuración", abrir, True), ("Ahora no", None, False)])
 
     def _al_cambiar_microfono(self) -> None:
         m = microfono.servicio()

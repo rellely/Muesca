@@ -113,6 +113,7 @@ class ServicioMicrofono(QObject):
         msg = ctypes.wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == WM_HOTKEY:
+                log.info("Ctrl+Alt+M pulsado")
                 self._atajo.emit()
 
 
