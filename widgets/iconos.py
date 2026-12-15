@@ -184,7 +184,7 @@ def pintar_dibujado(p: QPainter, r: QRectF, nombre: str, color: QColor) -> None:
             p.setBrush(color)
             for x, y in ((0.3, 0.1), (0.5, 0.2), (0.7, 0.1)):
                 p.drawEllipse(QPointF(r.left() + w * x, base + h * y), grosor * 0.9, grosor * 0.9)
-        else:
+        elif nombre == "tormenta":
             rayo = QPainterPath()
             rayo.moveTo(r.left() + w * 0.55, base)
             rayo.lineTo(r.left() + w * 0.42, base + h * 0.16)

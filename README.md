@@ -46,10 +46,19 @@ Para salir: **clic derecho en el notch → Salir**. Registros:
 > El `.exe` que compila GitHub Actions lo bloquea el *Control inteligente de
 > aplicaciones* de Windows 11 por no estar firmado. Se resolverá en la fase 10.
 
+## Valores fijos que quizá quieras cambiar (`config.py`)
+
+- `CLIMA_CIUDAD`, `CLIMA_LATITUD`, `CLIMA_LONGITUD`: ubicación del clima.
+- `RELOJ_MUNDIAL`: ciudades del reloj mundial.
+- `TEMPORIZADOR_RAPIDOS`: duraciones rápidas del temporizador.
+
+Los datos (tareas, recordatorios, widgets fijados) se guardan en
+`%LOCALAPPDATA%\Muesca\*.json`.
+
 ## Estado por fases
 
 - [x] 1. Notch base con estilo, cristal y animaciones
-- [ ] 2. Música
+- [x] 2. Música (sin letras, por decisión propia)
 - [ ] 3. Widgets y recordatorios
 - [ ] 4. Portapapeles y bandeja de archivos
 - [ ] 5. Controles rápidos, micrófono y notificaciones
