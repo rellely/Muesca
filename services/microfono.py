@@ -4,8 +4,11 @@ contador de llamada.
 
 - Silencio: Core Audio sobre el micrófono predeterminado de comunicaciones.
 - Atajo global: RegisterHotKey en un hilo con su propio bucle de mensajes.
-- Llamada: Windows apunta qué app está usando el micrófono (es lo que usa su
-  icono de privacidad) en el registro:
+- Llamada: se combinan dos fuentes:
+  1) Las sesiones de audio de captura ACTIVAS de todos los micrófonos (lo que
+     ve el mezclador de volumen): qué proceso graba ahora mismo. Es la más
+     directa (p. ej. Discord).
+  2) Lo que Windows apunta para su icono de privacidad en el registro:
   HKCU\\...\\CapabilityAccessManager\\ConsentStore\\microphone
   Una app lo usa ahora si LastUsedTimeStop = 0 y LastUsedTimeStart > 0.
   El contador cuenta desde que la primera app empezó a usarlo.
@@ -13,13 +16,16 @@ contador de llamada.
 import ctypes
 import ctypes.wintypes
 import logging
+import os
 import threading
 import time
+
+import psutil
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from services import win32
-from services.audio import microfono
+from services.audio import microfono, procesos_capturando
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +85,8 @@ class ServicioMicrofono(QObject):
         self.en_uso = False
         self.apps: list[str] = []
         self.desde = 0.0
+        self._vistos: dict[str, float] = {}
+        self._resumen = None
         self._atajo.connect(self.alternar)
         self._reloj = QTimer(self)
         self._reloj.timeout.connect(self.refrescar)
@@ -94,9 +102,44 @@ class ServicioMicrofono(QObject):
         microfono.set_silencio(not actual)
         self.refrescar()
 
+    def _apps_por_sesiones(self) -> list[tuple[str, float]]:
+        """Apps con sesión de captura activa; el inicio es cuando se vieron por primera vez."""
+        try:
+            pids = procesos_capturando()
+        except OSError:
+            log.debug("No se pudieron leer las sesiones de captura", exc_info=True)
+            return []
+        nombres = set()
+        for pid in pids:
+            if pid == os.getpid():
+                continue  # la propia Muesca (prueba del micrófono)
+            try:
+                nombres.add(psutil.Process(pid).name().removesuffix(".exe").removesuffix(".EXE"))
+            except (psutil.Error, OSError):
+                continue
+        ahora = time.time()
+        for n in list(self._vistos):
+            if n not in nombres:
+                del self._vistos[n]
+        for n in nombres:
+            self._vistos.setdefault(n, ahora)
+        return [(n, self._vistos[n]) for n in nombres]
+
     def refrescar(self) -> None:
         silenciado = microfono.silenciado()
-        apps = _apps_usando_microfono()
+        por_registro = _apps_usando_microfono()
+        por_sesiones = self._apps_por_sesiones()
+        # Unir las dos fuentes (por nombre, sin distinguir mayúsculas), con el inicio más antiguo
+        inicios: dict[str, tuple[str, float]] = {}
+        for nombre, t in por_registro + por_sesiones:
+            clave = nombre.lower()
+            if clave not in inicios or t < inicios[clave][1]:
+                inicios[clave] = (nombre, t)
+        apps = list(inicios.values())
+        resumen = (sorted(n for n, _ in por_registro), sorted(n for n, _ in por_sesiones))
+        if resumen != self._resumen:
+            self._resumen = resumen
+            log.info("Micrófono en uso según el registro: %s · según las sesiones de audio: %s", *resumen)
         en_uso = bool(apps)
         desde = min(t for _, t in apps) if apps else 0.0
         nombres = sorted({n for n, _ in apps})

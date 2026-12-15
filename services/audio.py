@@ -266,3 +266,62 @@ class PruebaMicrofono:
                 pass
         self._cliente = None
         self._captura = None
+
+
+# --- Quién está usando el micrófono ahora mismo -------------------------------------
+IID_GESTOR_SESIONES = "77aa99a0-1bd6-484f-8bc7-2c654c9a9b6f"   # IAudioSessionManager2
+IID_SESION2 = "bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"           # IAudioSessionControl2
+SESION_ACTIVA = 1                                               # AudioSessionStateActive
+
+
+def procesos_capturando() -> set[int]:
+    """
+    PID de los procesos con una sesión de captura ACTIVA en cualquier micrófono
+    (lo mismo que ve el mezclador de volumen). Métodos usados:
+      IMMDeviceEnumerator.EnumAudioEndpoints = 3 · IMMDeviceCollection: GetCount = 3, Item = 4
+      IAudioSessionManager2.GetSessionEnumerator = 5 · IAudioSessionEnumerator: GetCount = 3, GetSession = 4
+      IAudioSessionControl.GetState = 3 · IAudioSessionControl2.GetProcessId = 14
+    """
+    if not win32.ES_WINDOWS:
+        return set()
+    from services.winrt_ctypes import GUID, Objeto, _comprobar
+    pids: set[int] = set()
+    ole32.CoInitializeEx(None, 0)
+    salida = ctypes.c_void_p()
+    _comprobar(ole32.CoCreateInstance(ctypes.byref(GUID.de(CLSID_ENUMERADOR)), None, CLSCTX_ALL,
+                                      ctypes.byref(GUID.de(IID_ENUMERADOR)), ctypes.byref(salida)), "enumerador")
+    enumerador = Objeto(salida.value)
+    col = ctypes.c_void_p()
+    _comprobar(enumerador._fn(3, ctypes.c_long, ctypes.c_int, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p))(
+        enumerador.p, E_CAPTURE, 1, ctypes.byref(col)), "EnumAudioEndpoints")  # 1 = DEVICE_STATE_ACTIVE
+    coleccion = Objeto(col.value)
+    for i in range(coleccion.valor(3, ctypes.c_uint)):
+        try:
+            disp = ctypes.c_void_p()
+            coleccion.llamar(4, ctypes.c_uint(i), ctypes.byref(disp),
+                             argtypes=(ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)))
+            dispositivo = Objeto(disp.value)
+            gest = ctypes.c_void_p()
+            _comprobar(dispositivo._fn(3, ctypes.c_long, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p,
+                                       ctypes.POINTER(ctypes.c_void_p))(
+                dispositivo.p, ctypes.byref(GUID.de(IID_GESTOR_SESIONES)), CLSCTX_ALL, None, ctypes.byref(gest)),
+                "Activate(IAudioSessionManager2)")
+            gestor = Objeto(gest.value)
+            sesiones = gestor.objeto(5)
+            if sesiones is None:
+                continue
+            for j in range(sesiones.valor(3, ctypes.c_int)):
+                s = ctypes.c_void_p()
+                sesiones.llamar(4, ctypes.c_int(j), ctypes.byref(s),
+                                argtypes=(ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)))
+                if not s.value:
+                    continue
+                control = Objeto(s.value)
+                if control.valor(3, ctypes.c_int) != SESION_ACTIVA:
+                    continue
+                pid = control.consultar(GUID.de(IID_SESION2)).valor(14, ctypes.c_uint32)
+                if pid:
+                    pids.add(pid)
+        except OSError:
+            log.debug("No se pudieron leer las sesiones de un micrófono", exc_info=True)
+    return pids
