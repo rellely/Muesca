@@ -13,13 +13,12 @@ Diseño técnico:
   enter/leave con una ventana que cambia de forma).
 """
 import logging
-import time
 from datetime import datetime
 
 from PySide6.QtCore import (Property, QEasingCurve, QPointF, QPropertyAnimation, QRect,
-                            QRectF, Qt, QTimer, QVariantAnimation)
-from PySide6.QtGui import (QAction, QCursor, QGuiApplication, QPainter, QPen, QPixmap,
-                           QRegion, QTransform)
+                            QRectF, Qt, QThread, QTimer, QVariantAnimation)
+from PySide6.QtGui import (QAction, QCursor, QGuiApplication, QImage, QPainter, QPen,
+                           QPixmap, QRegion, QTransform)
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QMenu, QWidget
 
 import config
@@ -102,11 +101,11 @@ class VentanaNotch(QWidget):
         log.info("Modo de fondo: %s", self._modo_fondo)
         self._fondo: QPixmap | None = None       # captura desenfocada
         self._fondo_rect = QRectF()              # dónde va, en coordenadas de la ventana
-        self._medidas_fondo: list[float] = []
-        self._t_fondo = self._temporizador(1000 // config.FPS_CRISTAL_CERRADO,
-                                           self._capturar_fondo)
+        self._hilo_cristal = None
         if self.es_cristal:
-            self._t_fondo.start()
+            self._hilo_cristal = cristal.HiloCristal(self)
+            self._hilo_cristal.listo.connect(self._al_recibir_fondo)
+            QGuiApplication.instance().aboutToQuit.connect(self._hilo_cristal.detener)
 
         # Reaccionar a cambios de monitor principal, resolución o DPI
         app = QGuiApplication.instance()
@@ -116,6 +115,7 @@ class VentanaNotch(QWidget):
 
         self._actualizar_bateria()
         self._actualizar_hora(forzar=True)
+        self._actualizar_zona_cristal()
 
     # ------------------------------------------------------------------ util
     def _temporizador(self, ms: int, fn, unico: bool = False) -> QTimer:
@@ -177,6 +177,7 @@ class VentanaNotch(QWidget):
         if visible != self.tarjeta.isVisible():
             self.tarjeta.setVisible(visible)
         self._actualizar_region()
+        self._actualizar_zona_cristal()
         self.update()
 
     def _actualizar_region(self) -> None:
@@ -209,6 +210,8 @@ class VentanaNotch(QWidget):
         self.move(g.x() + (g.width() - self.width()) // 2, g.y())
         self._ultima_region = None  # el DPI puede haber cambiado
         self._actualizar_region()
+        if hasattr(self, "_hilo_cristal"):
+            self._actualizar_zona_cristal()
 
     def moveEvent(self, e):
         super().moveEvent(e)
@@ -216,27 +219,35 @@ class VentanaNotch(QWidget):
         self._actualizar_region()
 
     # ------------------------------------------------------------- cristal
-    def _capturar_fondo(self) -> None:
-        """Captura y desenfoca lo que hay detrás de la forma actual."""
+    def _actualizar_zona_cristal(self) -> None:
+        """Indica al hilo qué zona de la pantalla (en píxeles físicos) debe capturar."""
+        if self._hilo_cristal is None:
+            return
         cuerpo, _ = self._cuerpo_actual()
         zona = cuerpo.adjusted(-config.OREJA - 2, 0, config.OREJA + 2, 2).toAlignedRect()
-        inicio = time.perf_counter()
-        pix = cristal.capturar_desenfocado(zona.translated(self.pos()))
-        if pix is None:
-            return
-        self._fondo, self._fondo_rect = pix, QRectF(zona)
+        dpr = self.devicePixelRatioF()
+        # El origen de la pantalla coincide en lógico y físico; el resto se escala
+        origen = self.screen().geometry().topLeft()
+        rel = zona.translated(self.pos() - origen)
+        fisica = QRect(round(origen.x() + rel.x() * dpr), round(origen.y() + rel.y() * dpr),
+                       round(rel.width() * dpr), round(rel.height() * dpr))
+        self._hilo_cristal.set_zona(fisica, (QRectF(zona), dpr))
+        if not self._hilo_cristal.isRunning():
+            self._hilo_cristal.start(QThread.Priority.LowPriority)
+
+    def _al_recibir_fondo(self, img: QImage, etiqueta) -> None:
+        zona, dpr = etiqueta
+        pix = QPixmap.fromImage(img)
+        pix.setDevicePixelRatio(dpr)
+        self._fondo, self._fondo_rect = pix, zona
         self.update()
-        # Registrar el coste una vez, para poder comprobar el consumo
-        if len(self._medidas_fondo) < 60:
-            self._medidas_fondo.append((time.perf_counter() - inicio) * 1000)
-            if len(self._medidas_fondo) == 60:
-                log.info("Desenfoque: %.1f ms por captura de media",
-                         sum(self._medidas_fondo) / 60)
 
     def _ajustar_fps_cristal(self) -> None:
+        if self._hilo_cristal is None:
+            return
         en_reposo = not self._abierto and self._anim.state() != QPropertyAnimation.State.Running
-        fps = config.FPS_CRISTAL_CERRADO if en_reposo else config.FPS_CRISTAL_ABIERTO
-        self._t_fondo.setInterval(1000 // fps)
+        self._hilo_cristal.set_fps(config.FPS_CRISTAL_CERRADO if en_reposo
+                                   else config.FPS_CRISTAL_ABIERTO)
 
     # ------------------------------------------------------------ abrir/cerrar
     def abrir(self) -> None:
