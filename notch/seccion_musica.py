@@ -47,10 +47,12 @@ class SeccionMusica(QWidget):
         # Fila superior: carátula + textos y controles
         fila = QHBoxLayout()
         fila.setSpacing(14)
-        self.caratula = Caratula(76, 12)
+        self.caratula = Caratula(88, 14)
         fila.addWidget(self.caratula)
         col = QVBoxLayout()
         col.setSpacing(0)
+        self.app = TextoRecortado(fuentes.fuente(11.5, QFont.Weight.Medium), config.TEXTO_SECUNDARIO)
+        col.addWidget(self.app)
         self.titulo = TextoRecortado(fuentes.fuente(16, QFont.Weight.DemiBold), config.TEXTO)
         self.artista = TextoRecortado(fuentes.fuente(13), config.TEXTO_SECUNDARIO)
         col.addWidget(self.titulo)
@@ -102,6 +104,7 @@ class SeccionMusica(QWidget):
     # ----------------------------------------------------------------- datos
     def set_estado(self, estado: EstadoMusica) -> None:
         self._estado = estado
+        self.app.set_texto(estado.app)
         self.titulo.set_texto(estado.titulo)
         self.artista.set_texto(estado.artista or estado.album or estado.app)
         self.b_play.set_glifo("pausa" if estado.reproduciendo else "reproducir")

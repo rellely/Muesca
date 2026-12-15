@@ -17,15 +17,19 @@ from datetime import datetime
 
 from PySide6.QtCore import (Property, QEasingCurve, QPointF, QPropertyAnimation, QRect,
                             QRectF, Qt, QThread, QTimer, QVariantAnimation)
-from PySide6.QtGui import (QAction, QCursor, QGuiApplication, QImage, QPainter, QPen,
+from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QImage, QPainter, QPen,
                            QPixmap, QRegion, QTransform)
-from PySide6.QtWidgets import QGraphicsOpacityEffect, QMenu, QWidget
+
+from PySide6.QtWidgets import (QApplication, QComboBox, QDateTimeEdit, QGraphicsOpacityEffect,
+                               QLineEdit, QMenu, QWidget)
 
 import config
 from notch.forma import construir_contorno, construir_forma
 from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
 from notch.tarjeta import TarjetaContenido
-from services import cristal, win32
+from services import cristal, recordatorios, sonido, temporizador, win32
+from services.recordatorios import REPETICIONES
+from services.temporizador import formato as formato_tiempo
 from services.bateria import leer_bateria
 from services.musica import ServicioMusica
 from widgets import fuentes
@@ -62,11 +66,12 @@ class VentanaNotch(QWidget):
         self._ancho_pastilla = ancho_necesario(self._estado)
 
         ancho = round(config.TARJETA_ANCHO * _HOLGURA + 2 * config.OREJA + 8)
-        alto = round(config.TARJETA_ALTO * _HOLGURA + 8)
+        alto = round(config.TARJETA_ALTO_MAX * _HOLGURA + 8)
         self.setFixedSize(ancho, alto)
 
         # Contenido de la tarjeta (aparece con fundido al final de la apertura)
         self.tarjeta = TarjetaContenido(self)
+        self._alto_tarjeta = float(self.tarjeta.alto_deseado())
         self.tarjeta.setGeometry(self._rect_tarjeta_final())
         self._opacidad_tarjeta = QGraphicsOpacityEffect(self.tarjeta)
         self._opacidad_tarjeta.setOpacity(0.0)
@@ -114,6 +119,20 @@ class VentanaNotch(QWidget):
         self._pantalla = None
         self._conectar_pantalla()
 
+        # Altura de la tarjeta según la pestaña (animada)
+        self._anim_alto = QVariantAnimation(self)
+        self._anim_alto.setDuration(config.ANIM_ALTO_MS)
+        self._anim_alto.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim_alto.valueChanged.connect(self._al_cambiar_alto)
+        self.tarjeta.alto_cambiado.connect(self._animar_alto)
+
+        # Avisos (recordatorios, temporizador) en cola
+        self._avisos: list[tuple] = []
+        self.tarjeta.aviso_terminado.connect(self._siguiente_aviso)
+        recordatorios.servicio().vencido.connect(self._aviso_recordatorio)
+        temporizador.servicio().terminado.connect(self._aviso_temporizador)
+        temporizador.servicio().cambiado.connect(self._al_cambiar_temporizador)
+
         # Música (fase 2)
         self.musica = ServicioMusica(self)
         self.musica.cambiado.connect(self._al_cambiar_musica)
@@ -143,13 +162,13 @@ class VentanaNotch(QWidget):
     # -------------------------------------------------------------- geometría
     def _rect_tarjeta_final(self) -> QRect:
         x = (self.width() - config.TARJETA_ANCHO) / 2
-        return QRect(round(x), 0, config.TARJETA_ANCHO, config.TARJETA_ALTO)
+        return QRect(round(x), 0, config.TARJETA_ANCHO, round(self._alto_tarjeta))
 
     def _cuerpo_actual(self) -> tuple[QRectF, float]:
         """Rectángulo del cuerpo y radio inferior para el progreso actual."""
         t = self._progreso
         ancho = _lerp(self._ancho_pastilla, config.TARJETA_ANCHO, t)
-        alto = _lerp(config.PASTILLA_ALTO, config.TARJETA_ALTO, t)
+        alto = _lerp(config.PASTILLA_ALTO, self._alto_tarjeta, t)
         radio = _lerp(config.PASTILLA_RADIO, config.TARJETA_RADIO, _limitar(t))
         x = (self.width() - ancho) / 2
         return QRectF(x, 0, ancho, alto), radio
@@ -298,7 +317,9 @@ class VentanaNotch(QWidget):
                 self._t_abrir.start()
         else:
             self._t_abrir.stop()
-            if self._abierto and not self._t_cerrar.isActive():
+            if self._mantener_abierto():
+                self._t_cerrar.stop()
+            elif self._abierto and not self._t_cerrar.isActive():
                 self._t_cerrar.start()
 
     # ------------------------------------------------------------------ datos
@@ -320,6 +341,71 @@ class VentanaNotch(QWidget):
         sonando = estado is not None and estado.reproduciendo
         if sonando != ("musica" in self._estado.indicadores):
             self.set_indicador("musica", sonando)
+
+    # ------------------------------------------------------- altura de la tarjeta
+    def _animar_alto(self, alto: int) -> None:
+        self._anim_alto.stop()
+        self._anim_alto.setStartValue(self._alto_tarjeta)
+        self._anim_alto.setEndValue(float(alto))
+        self._anim_alto.start()
+
+    def _al_cambiar_alto(self, valor) -> None:
+        self._alto_tarjeta = float(valor)
+        self.tarjeta.setGeometry(self._rect_tarjeta_final())
+        self._refrescar_forma()
+
+    # ---------------------------------------------------------------- avisos
+    def _aviso_recordatorio(self, rec) -> None:
+        srv = recordatorios.servicio()
+        detalle = "Se repite: " + REPETICIONES[rec.repetir] if rec.repetir != "no" else \
+            "Programado para las " + rec.fecha.strftime("%H:%M")
+        self._encolar_aviso("calendario", QColor(*config.NARANJA), "Recordatorio", rec.texto, detalle, [
+            ("Completar", lambda: srv.completar(rec.id), True),
+            ("10 min más", lambda: srv.posponer(rec.id, 10), False),
+            ("1 hora más", lambda: srv.posponer(rec.id, 60), False),
+        ])
+
+    def _aviso_temporizador(self) -> None:
+        t = temporizador.servicio()
+        self._encolar_aviso("temporizador", QColor(*config.NARANJA), "Temporizador",
+                            "¡Tiempo!", f"Han pasado {formato_tiempo(t.total)}", [
+                                ("Aceptar", None, True),
+                                ("+1 min", lambda: t.iniciar(60), False),
+                                ("Repetir", lambda total=t.total: t.iniciar(total), False),
+                            ])
+
+    def _encolar_aviso(self, *aviso) -> None:
+        self._avisos.append(aviso)
+        if not self.tarjeta.en_aviso:
+            self._siguiente_aviso()
+
+    def _siguiente_aviso(self) -> None:
+        if not self._avisos:
+            self.tarjeta.cerrar_aviso()
+            return
+        self.tarjeta.mostrar_aviso(*self._avisos.pop(0))
+        sonido.avisar()
+        self.abrir()
+
+    def _al_cambiar_temporizador(self) -> None:
+        t = temporizador.servicio()
+        activo = t.estado != "parado"
+        if activo:
+            self._estado.textos["temporizador"] = formato_tiempo(t.restante())
+        else:
+            self._estado.textos.pop("temporizador", None)
+        if activo != ("temporizador" in self._estado.indicadores):
+            self.set_indicador("temporizador", activo)
+        else:
+            self.update()
+
+    def _mantener_abierto(self) -> bool:
+        """No cerrar si hay un aviso, un desplegable abierto o se está escribiendo."""
+        if self.tarjeta.en_aviso or QApplication.activePopupWidget() is not None:
+            return True
+        foco = QApplication.focusWidget()
+        return (isinstance(foco, (QLineEdit, QComboBox, QDateTimeEdit)) and self.isActiveWindow()
+                and self.isAncestorOf(foco))
 
     def set_indicador(self, nombre: str, activo: bool) -> None:
         """API para fases siguientes: 'musica', 'temporizador', 'mic_off'."""

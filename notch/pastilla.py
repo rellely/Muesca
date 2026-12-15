@@ -30,6 +30,7 @@ class EstadoPastilla:
     hora: str = "--:--"
     bateria: EstadoBateria | None = None
     indicadores: set[str] = field(default_factory=set)
+    textos: dict[str, str] = field(default_factory=dict)  # p. ej. {"temporizador": "4:59"}
 
 
 def _fuente_hora() -> QFont:
@@ -44,9 +45,18 @@ def _texto_bateria(b: EstadoBateria) -> str:
     return f"{b.porcentaje}%"
 
 
+def _ancho_texto(estado: EstadoPastilla, nombre: str) -> float:
+    """Ancho reservado para el texto de un indicador (fijo para que no baile)."""
+    texto = estado.textos.get(nombre)
+    if not texto:
+        return 0.0
+    modelo = "".join("0" if c.isdigit() else c for c in texto)
+    return QFontMetricsF(_fuente_bateria()).horizontalAdvance(modelo) + 4
+
+
 def _ancho_derecha(estado: EstadoPastilla) -> float:
     activos = [n for n in INDICADORES if n in estado.indicadores]
-    ancho = len(activos) * (ICONO + HUECO)
+    ancho = len(activos) * (ICONO + HUECO) + sum(_ancho_texto(estado, n) for n in activos)
     if estado.bateria is not None:
         ancho += BATERIA_W + 5 + QFontMetricsF(_fuente_bateria()).horizontalAdvance(
             _texto_bateria(estado.bateria))
@@ -93,6 +103,14 @@ def pintar_pastilla(p: QPainter, cuerpo: QRectF, estado: EstadoPastilla, opacida
         x -= BATERIA_W + HUECO
     for nombre in reversed(list(INDICADORES)):
         if nombre in estado.indicadores:
+            ancho_txt = _ancho_texto(estado, nombre)
+            if ancho_txt:
+                p.setFont(_fuente_bateria())
+                p.setPen(qcolor(INDICADORES[nombre]))
+                p.drawText(QRectF(x - ancho_txt, 0, ancho_txt, config.PASTILLA_ALTO),
+                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                           estado.textos[nombre])
+                x -= ancho_txt + 2
             pintar_glifo(p, QRectF(x - ICONO, cy - ICONO / 2, ICONO, ICONO), nombre,
                          qcolor(INDICADORES[nombre]), 14)
             x -= ICONO + HUECO

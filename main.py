@@ -59,6 +59,8 @@ def main() -> int:
     from notch.ventana import VentanaNotch  # tras inicializar las fuentes
     notch = VentanaNotch(demo=args.demo)
     notch.show()
+    from widgets import escritorio
+    escritorio.gestor().restaurar()  # widgets fijados al escritorio
     return app.exec()
 
 

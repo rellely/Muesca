@@ -16,9 +16,14 @@ PASTILLA_RADIO = 15            # esquinas de abajo (muy redondeadas)
 PASTILLA_PADDING = 16          # margen interior izquierdo/derecho
 PASTILLA_HUECO_CENTRAL = 36    # espacio libre en el centro (estética "cámara")
 
-# Abierto (tarjeta)
-TARJETA_ANCHO = 480
-TARJETA_ALTO = 172
+# Abierto (tarjeta). La altura depende de la pestaña.
+TARJETA_ANCHO = 560
+ALTO_INICIO = 196
+ALTO_WIDGETS = 290
+ALTO_RECORDATORIOS = 290
+ALTO_AVISO = 176
+TARJETA_ALTO_MAX = max(ALTO_INICIO, ALTO_WIDGETS, ALTO_RECORDATORIOS, ALTO_AVISO)
+ANIM_ALTO_MS = 260              # cambio de altura al cambiar de pestaña
 TARJETA_RADIO = 30
 TARJETA_MARGEN = 22            # margen interior del contenido
 
@@ -59,6 +64,25 @@ VERDE = (48, 209, 88, 255)
 ROJO = (255, 69, 58, 255)
 NARANJA = (255, 159, 10, 255)
 ROSA = (255, 55, 95, 255)
+
+# --- Widgets ---------------------------------------------------------------------
+# Clima (Open-Meteo): ubicación fija
+CLIMA_CIUDAD = "Madrid"
+CLIMA_LATITUD = 40.4168
+CLIMA_LONGITUD = -3.7038
+
+# Reloj mundial: (nombre, zona horaria IANA)
+RELOJ_MUNDIAL = [
+    ("Nueva York", "America/New_York"),
+    ("Londres", "Europe/London"),
+    ("Tokio", "Asia/Tokyo"),
+    ("Ciudad de México", "America/Mexico_City"),
+    ("Buenos Aires", "America/Argentina/Buenos_Aires"),
+    ("Sídney", "Australia/Sydney"),
+]
+
+# Temporizador: duraciones rápidas en minutos
+TEMPORIZADOR_RAPIDOS = [1, 5, 10, 15, 25, 60]
 
 # --- Servicios ------------------------------------------------------------------
 INTERVALO_BATERIA_MS = 30_000

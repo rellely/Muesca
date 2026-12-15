@@ -7,3 +7,5 @@ winrt-Windows.Foundation>=2.0; sys_platform == "win32"
 winrt-Windows.Foundation.Collections>=2.0; sys_platform == "win32"
 winrt-Windows.Media.Control>=2.0; sys_platform == "win32"
 winrt-Windows.Storage.Streams>=2.0; sys_platform == "win32"
+# Fase 3: zonas horarias del reloj mundial (Windows no trae la base de datos IANA)
+tzdata>=2024.1
