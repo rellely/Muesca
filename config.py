@@ -18,7 +18,7 @@ PASTILLA_HUECO_CENTRAL = 36    # espacio libre en el centro (estética "cámara"
 
 # Abierto (tarjeta)
 TARJETA_ANCHO = 480
-TARJETA_ALTO = 166
+TARJETA_ALTO = 172
 TARJETA_RADIO = 30
 TARJETA_MARGEN = 22            # margen interior del contenido
 

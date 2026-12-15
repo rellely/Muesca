@@ -7,27 +7,19 @@ Uso:
 """
 import argparse
 import logging
-import os
 import sys
-from pathlib import Path
 
 from PySide6.QtCore import QDir, QLockFile
 from PySide6.QtWidgets import QApplication
 
 import config
+from services.rutas import carpeta_datos
 from widgets import fuentes
-
-
-def _carpeta_datos() -> Path:
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
-    carpeta = Path(base) / config.NOMBRE_APP
-    carpeta.mkdir(parents=True, exist_ok=True)
-    return carpeta
 
 
 def _manejadores() -> list[logging.Handler]:
     manejadores: list[logging.Handler] = [
-        logging.FileHandler(_carpeta_datos() / "registro.log", encoding="utf-8")]
+        logging.FileHandler(carpeta_datos() / "registro.log", encoding="utf-8")]
     # En el .exe sin consola sys.stderr es None: solo se registra en archivo
     if sys.stderr is not None:
         manejadores.append(logging.StreamHandler())

@@ -27,6 +27,7 @@ from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
 from notch.tarjeta import TarjetaContenido
 from services import cristal, win32
 from services.bateria import leer_bateria
+from services.musica import ServicioMusica
 from widgets import fuentes
 from widgets.iconos import qcolor
 
@@ -112,6 +113,16 @@ class VentanaNotch(QWidget):
         app.primaryScreenChanged.connect(self._conectar_pantalla)
         self._pantalla = None
         self._conectar_pantalla()
+
+        # Música (fase 2)
+        self.musica = ServicioMusica(self)
+        self.musica.cambiado.connect(self._al_cambiar_musica)
+        sec = self.tarjeta.musica
+        sec.anterior.connect(self.musica.anterior)
+        sec.play_pausa.connect(self.musica.play_pausa)
+        sec.siguiente.connect(self.musica.siguiente)
+        sec.buscar.connect(self.musica.buscar)
+        QGuiApplication.instance().aboutToQuit.connect(self.musica.detener)
 
         self._actualizar_bateria()
         self._actualizar_hora(forzar=True)
@@ -301,8 +312,14 @@ class VentanaNotch(QWidget):
 
     def _actualizar_bateria(self) -> None:
         self._estado.bateria = leer_bateria()
-        self.tarjeta.bateria.set_estado(self._estado.bateria)
+        self.tarjeta.actualizar(datetime.now(), self._estado.bateria)
         self._ajustar_ancho_pastilla()
+
+    def _al_cambiar_musica(self, estado) -> None:
+        self.tarjeta.set_musica(estado)
+        sonando = estado is not None and estado.reproduciendo
+        if sonando != ("musica" in self._estado.indicadores):
+            self.set_indicador("musica", sonando)
 
     def set_indicador(self, nombre: str, activo: bool) -> None:
         """API para fases siguientes: 'musica', 'temporizador', 'mic_off'."""
