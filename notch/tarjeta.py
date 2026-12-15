@@ -14,6 +14,8 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QStackedLayout, QVBoxLayout, 
 
 import config
 from notch.aviso import PaginaAviso
+from notch.pagina_bandeja import PaginaBandeja
+from notch.pagina_portapapeles import PaginaPortapapeles
 from notch.pagina_recordatorios import PaginaRecordatorios
 from notch.pagina_widgets import PaginaWidgets
 from notch.seccion_musica import SeccionMusica
@@ -28,8 +30,11 @@ DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "doming
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
-PESTANAS = [("Inicio", "inicio"), ("Widgets", "widgets"), ("Recordatorios", "calendario")]
-ALTOS = [config.ALTO_INICIO, config.ALTO_WIDGETS, config.ALTO_RECORDATORIOS]
+PESTANAS = [("Inicio", "inicio"), ("Widgets", "widgets"), ("Recordatorios", "calendario"),
+            ("Portapapeles", "portapapeles"), ("Bandeja", "carpeta")]
+ALTOS = [config.ALTO_INICIO, config.ALTO_WIDGETS, config.ALTO_RECORDATORIOS,
+         config.ALTO_PORTAPAPELES, config.ALTO_BANDEJA]
+PESTANA_BANDEJA = 4
 
 
 def fecha_larga(d: datetime) -> str:
@@ -198,8 +203,11 @@ class TarjetaContenido(QWidget):
         self.inicio = PaginaInicio()
         self.widgets = PaginaWidgets()
         self.recordatorios = PaginaRecordatorios()
+        self.portapapeles = PaginaPortapapeles()
+        self.bandeja = PaginaBandeja()
         self.aviso = PaginaAviso()
-        for pagina in (self.inicio, self.widgets, self.recordatorios, self.aviso):
+        for pagina in (self.inicio, self.widgets, self.recordatorios, self.portapapeles,
+                       self.bandeja, self.aviso):
             self._pila.addWidget(pagina)
         raiz.addLayout(self._pila, 1)
         self.musica = self.inicio.musica  # atajo para conectar los controles

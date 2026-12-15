@@ -1,53 +1,66 @@
-"""Diagnóstico de la fase 2 en Windows: servicio de música contra una sesión falsa."""
-import base64, logging, os, subprocess, sys
+"""Diagnóstico de la fase 4 en Windows: portapapeles de otros procesos y bandeja."""
+import base64, logging, os, subprocess, sys, tempfile, traceback
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QTimer
-from PySide6.QtGui import QImage, QPainter, QColor
-from PySide6.QtWidgets import QApplication
-logging.basicConfig(level=logging.DEBUG, format="LOG %(name)s: %(message)s", stream=sys.stdout)
-import traceback, tempfile
 os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMimeData, QPointF, QTimer, QUrl, Qt
+from PySide6.QtGui import QColor, QDropEvent, QDragEnterEvent, QImage, QPainter
+from PySide6.QtWidgets import QApplication
+logging.basicConfig(level=logging.INFO, format="LOG %(name)s: %(message)s", stream=sys.stdout)
 sys.excepthook = lambda t, v, tb: print("EXCEPCION:", "".join(traceback.format_exception(t, v, tb)), flush=True)
-
-import time as _t
-falsa = subprocess.Popen([sys.executable, os.path.join(RAIZ, "diag", "sesion_falsa.py"), "Cancion que suena", "play"])
-_t.sleep(3)
-falsa2 = subprocess.Popen([sys.executable, os.path.join(RAIZ, "diag", "sesion_falsa.py"), "Pestana en pausa", "pausa"])
 app = QApplication(sys.argv)
 from widgets import fuentes; fuentes.inicializar()
+from services import portapapeles, bandeja
 from notch.ventana import VentanaNotch
-v = VentanaNotch(); v.show()
-v._menu_abierto = True  # que el ratón no cierre el notch durante la prueba
-ultimo = {}
-def anotar(e):
-    ultimo["e"] = e
-v.musica.cambiado.connect(anotar)
+v = VentanaNotch(); v.show(); v._menu_abierto = True
+tmp = tempfile.mkdtemp()
+for n in ("informe.docx", "foto.txt"):
+    open(os.path.join(tmp, n), "w").write("x")
 
-def informe(tag):
-    print(f"[{tag}] indicadores={v._estado.indicadores} pagina_inicio={v.tarjeta.inicio._pila.currentIndex()}", flush=True)
-    e = ultimo.get("e")
-    if e is None:
-        print(f"[{tag}] sin música", flush=True); return
-    print(f"[{tag}] titulo={e.titulo!r} artista={e.artista!r} app={e.app!r} play={e.reproduciendo} "
-          f"pos={e.posicion_actual():.1f} dur={e.duracion:.0f} buscable={e.puede_buscar} "
-          f"ant={e.puede_anterior} sig={e.puede_siguiente} caratula={len(e.caratula) if e.caratula else None}",
-          flush=True)
+def ps(orden):
+    subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command", orden])
 
-def captura():
-    img = QImage(v.size(), QImage.Format_ARGB32); img.fill(QColor("#3b5bdb"))
-    p = QPainter(img); p.drawPixmap(0, 0, v.grab()); p.end()
+def png(tag, img):
     ba = QByteArray(); buf = QBuffer(ba); buf.open(QIODevice.WriteOnly); img.save(buf, "PNG")
-    print("PNG tarjeta " + base64.b64encode(bytes(ba)).decode(), flush=True)
+    print(f"PNG {tag} " + base64.b64encode(bytes(ba)).decode(), flush=True)
 
-def fin():
-    print("[modulos] winrt cargado en la app:", any(m.startswith("winrt") for m in sys.modules), flush=True)
-    falsa.kill(); falsa2.kill(); app.quit()
+def lista(tag):
+    print(f"[{tag}]", [(e.tipo, e.texto[:30] or [os.path.basename(a) for a in e.archivos])
+                       for e in portapapeles.servicio().lista()], flush=True)
 
-pasos = [(5000, lambda: informe("inicial")), (5200, v.abrir), (6500, captura),
-         (6600, v.musica.play_pausa), (8000, lambda: informe("tras_pausa")),
-         (9600, lambda: v.musica.buscar(150)), (11000, lambda: informe("tras_buscar")),
-         (11500, fin)]
+SECRETO = ("Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.DataObject; "
+           "$d.SetText('CONTRASENA-SECRETA'); "
+           "$d.SetData('ExcludeClipboardContentFromMonitorProcessing', $true); "
+           "[System.Windows.Forms.Clipboard]::SetDataObject($d, $true)")
+
+def soltar():
+    datos = QMimeData(); datos.setUrls([QUrl.fromLocalFile(os.path.join(tmp, "informe.docx"))])
+    pos = QPointF(v.width() / 2, 10)
+    entrar = QDragEnterEvent(pos.toPoint(), Qt.DropAction.CopyAction | Qt.DropAction.LinkAction, datos,
+                             Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    v.dragEnterEvent(entrar)
+    print(f"[soltar] aceptado={entrar.isAccepted()} pestana={v.tarjeta.pestanas.actual} abierto={v._abierto}", flush=True)
+    caer = QDropEvent(pos, Qt.DropAction.CopyAction | Qt.DropAction.LinkAction, datos,
+                      Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    v.dropEvent(caer)
+    print("[bandeja]", [os.path.basename(r) for r in bandeja.servicio().rutas()], flush=True)
+
+def captura(tag):
+    img = QImage(v.size(), QImage.Format_ARGB32); img.fill(QColor("#3b5bdb"))
+    p = QPainter(img); p.drawPixmap(0, 0, v.grab()); p.end(); png(tag, img)
+
+pasos = [
+    (2000, lambda: ps("Set-Clipboard -Value 'Texto copiado desde otro programa'")),
+    (5000, lambda: ps(f"Set-Clipboard -Path '{tmp}\\informe.docx','{tmp}\\foto.txt'")),
+    (8000, lambda: ps("Set-Clipboard -Value 'https://github.com'")),
+    (11000, lambda: ps(SECRETO)),
+    (15000, lambda: lista("tras_copiar")),
+    (15500, soltar),
+    (17000, lambda: captura("bandeja")),
+    (17200, lambda: v.tarjeta.pestanas.set_actual(3)),
+    (18500, lambda: captura("portapapeles")),
+    (19000, app.quit),
+]
 for t, f in pasos:
     QTimer.singleShot(t, f)
 app.exec()

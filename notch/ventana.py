@@ -26,8 +26,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDateTimeEdit, QGraphics
 import config
 from notch.forma import construir_contorno, construir_forma
 from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
-from notch.tarjeta import TarjetaContenido
-from services import cristal, recordatorios, sonido, temporizador, win32
+from notch.tarjeta import PESTANA_BANDEJA, TarjetaContenido
+from services import bandeja, cristal, portapapeles, recordatorios, sonido, temporizador, win32
 from services.recordatorios import REPETICIONES
 from services.temporizador import formato as formato_tiempo
 from services.bateria import leer_bateria
@@ -132,6 +132,13 @@ class VentanaNotch(QWidget):
         recordatorios.servicio().vencido.connect(self._aviso_recordatorio)
         temporizador.servicio().terminado.connect(self._aviso_temporizador)
         temporizador.servicio().cambiado.connect(self._al_cambiar_temporizador)
+
+        # Portapapeles y bandeja (fase 4)
+        portapapeles.servicio()  # empezar a vigilar el portapapeles desde el arranque
+        self.setAcceptDrops(True)
+        self._arrastre_entrante = False   # archivos encima del notch
+        self._arrastre_saliente = False   # sacando un archivo de la bandeja
+        self.tarjeta.bandeja.arrastre.connect(self._al_arrastrar_fuera)
 
         # Música (fase 2)
         self.musica = ServicioMusica(self)
@@ -405,9 +412,50 @@ class VentanaNotch(QWidget):
         if QApplication.activePopupWidget() is None:
             win32.forzar_encima(self._hwnd)
 
+    # ------------------------------------------------------- arrastrar archivos
+    @staticmethod
+    def _archivos_de(evento) -> list[str]:
+        datos = evento.mimeData()
+        if datos is None or not datos.hasUrls():
+            return []
+        return [u.toLocalFile() for u in datos.urls() if u.isLocalFile()]
+
+    def dragEnterEvent(self, e):
+        if self._arrastre_saliente or not self._archivos_de(e):
+            e.ignore()
+            return
+        e.setDropAction(Qt.DropAction.LinkAction)  # solo se guarda la referencia
+        e.accept()
+        self._arrastre_entrante = True
+        self.tarjeta.pestanas.set_actual(PESTANA_BANDEJA)
+        self.tarjeta.bandeja.set_resaltada(True)
+        self.abrir()
+
+    def dragMoveEvent(self, e):
+        e.setDropAction(Qt.DropAction.LinkAction)
+        e.accept()
+
+    def dragLeaveEvent(self, e):
+        self._arrastre_entrante = False
+        self.tarjeta.bandeja.set_resaltada(False)
+
+    def dropEvent(self, e):
+        archivos = self._archivos_de(e)
+        self._arrastre_entrante = False
+        self.tarjeta.bandeja.set_resaltada(False)
+        if archivos:
+            bandeja.servicio().anadir(archivos)
+            e.setDropAction(Qt.DropAction.LinkAction)
+            e.accept()
+
+    def _al_arrastrar_fuera(self, activo: bool) -> None:
+        self._arrastre_saliente = activo
+
     def _mantener_abierto(self) -> bool:
-        """No cerrar si hay un aviso, un desplegable abierto o se está escribiendo."""
+        """No cerrar si hay un aviso, un desplegable abierto, un arrastre o se está escribiendo."""
         if self.tarjeta.en_aviso or QApplication.activePopupWidget() is not None:
+            return True
+        if self._arrastre_entrante or self._arrastre_saliente:
             return True
         foco = QApplication.focusWidget()
         return (isinstance(foco, (QLineEdit, QComboBox, QDateTimeEdit)) and self.isActiveWindow()

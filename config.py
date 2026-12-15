@@ -21,8 +21,11 @@ TARJETA_ANCHO = 560
 ALTO_INICIO = 196
 ALTO_WIDGETS = 290
 ALTO_RECORDATORIOS = 290
+ALTO_PORTAPAPELES = 300
+ALTO_BANDEJA = 290
 ALTO_AVISO = 176
-TARJETA_ALTO_MAX = max(ALTO_INICIO, ALTO_WIDGETS, ALTO_RECORDATORIOS, ALTO_AVISO)
+TARJETA_ALTO_MAX = max(ALTO_INICIO, ALTO_WIDGETS, ALTO_RECORDATORIOS, ALTO_PORTAPAPELES,
+                       ALTO_BANDEJA, ALTO_AVISO)
 ANIM_ALTO_MS = 260              # cambio de altura al cambiar de pestaña
 TARJETA_RADIO = 30
 TARJETA_MARGEN = 22            # margen interior del contenido
@@ -80,6 +83,9 @@ RELOJ_MUNDIAL = [
     ("Buenos Aires", "America/Argentina/Buenos_Aires"),
     ("Sídney", "Australia/Sydney"),
 ]
+
+# Portapapeles: elementos sin fijar que se guardan (los fijados no cuentan)
+PORTAPAPELES_MAX = 60
 
 # Temporizador: duraciones rápidas en minutos
 TEMPORIZADOR_RAPIDOS = [1, 5, 10, 15, 25, 60]

@@ -1,4 +1,7 @@
-"""Barra de pestañas con icono + texto; la activa lleva una pastilla clara."""
+"""
+Barra de pestañas: la activa muestra icono + texto sobre una pastilla clara;
+las demás, solo el icono (con su nombre como ayuda emergente).
+"""
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QWidget
@@ -19,9 +22,13 @@ class BarraPestanas(QWidget):
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._fuente = fuentes.fuente(12.5, QFont.Weight.Medium)
-        fm = QFontMetricsF(self._fuente)
-        self._anchos = [fm.horizontalAdvance(t) + 44 for t, _ in pestanas]
-        self.setFixedWidth(round(sum(self._anchos) + 4 * (len(pestanas) - 1)))
+        self._fm = QFontMetricsF(self._fuente)
+        self._recalcular()
+
+    def _recalcular(self) -> None:
+        self._anchos = [self._fm.horizontalAdvance(t) + 44 if i == self._actual else 34
+                        for i, (t, _) in enumerate(self._pestanas)]
+        self.setFixedWidth(round(sum(self._anchos) + 4 * (len(self._pestanas) - 1)))
 
     @property
     def actual(self) -> int:
@@ -30,6 +37,7 @@ class BarraPestanas(QWidget):
     def set_actual(self, i: int) -> None:
         if i != self._actual:
             self._actual = i
+            self._recalcular()
             self.update()
             self.cambiada.emit(i)
 
@@ -46,6 +54,7 @@ class BarraPestanas(QWidget):
         i = self._indice_en(e.position())
         if i != self._encima:
             self._encima = i
+            self.setToolTip(self._pestanas[i][0] if i >= 0 else "")
             self.update()
 
     def leaveEvent(self, e):
@@ -68,7 +77,10 @@ class BarraPestanas(QWidget):
                 p.setBrush(QColor(255, 255, 255, 34 if activa else 16))
                 p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
             color = QColor(255, 255, 255, 255 if activa else 150)
-            pintar_glifo(p, QRectF(r.left() + 10, 0, 16, r.height()), glifo, color, 12)
-            p.setPen(color)
-            p.drawText(r.adjusted(30, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, texto)
+            if activa:
+                pintar_glifo(p, QRectF(r.left() + 10, 0, 16, r.height()), glifo, color, 12)
+                p.setPen(color)
+                p.drawText(r.adjusted(30, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, texto)
+            else:
+                pintar_glifo(p, r, glifo, color, 13)
         p.end()

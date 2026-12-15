@@ -40,6 +40,10 @@ GLIFOS = {
     "carpeta": "\uE8B7",
     "repetir": "\uE8EE",       # RepeatAll
     "flecha_abajo": "\uE70D",  # ChevronDown
+    "portapapeles": "\uE77F",  # Paste
+    "copiar": "\uE8C8",        # Copy
+    "texto": "\uE8D2",         # TextBulletListSquare... (párrafo)
+    "documento": "\uE8A5",     # Document
 }
 
 # Iconos que se dibujan a mano (no hay glifo adecuado en la fuente)

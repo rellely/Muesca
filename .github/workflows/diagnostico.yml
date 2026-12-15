@@ -11,7 +11,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
-      # winrt solo para crear la sesión de música FALSA; la app no lo usa
-      - run: pip install -r requirements.txt winrt-Windows.Media winrt-Windows.Media.Playback winrt-Windows.Storage.Streams
+      - run: pip install -r requirements.txt
       - name: Diagnóstico
         run: python diag/diagnostico.py
