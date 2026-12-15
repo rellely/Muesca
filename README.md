@@ -21,37 +21,25 @@ widgets/             piezas visuales comunes: fuentes, iconos, separador
 services/            acceso al sistema: Win32, cristal Acrylic, batería
 ```
 
-## Instalación (Windows)
+## Instalación y uso (Windows)
 
-1. Instala Python 3.11 o superior desde python.org (marca «Add python.exe to PATH»).
-2. En una terminal, dentro de la carpeta del proyecto:
-
-```bash
-python -m venv .venv
-```
+1. Instala Python una sola vez (tecla Windows → escribe `cmd` → Enter):
 
 ```bash
-.venv\Scripts\activate
+winget install Python.Python.3.12
 ```
 
-```bash
-pip install -r requirements.txt
-```
+2. Descarga el proyecto en ZIP y descomprímelo donde quieras.
+3. **Doble clic en `Muesca.pyw`.** La primera vez instala las librerías
+   (1-3 minutos, con una ventanita de progreso); después abre el notch al momento.
+   `Muesca (demo).pyw` hace lo mismo pero enciende y apaga los indicadores.
 
-3. Arranca:
+Para salir: **clic derecho en el notch → Salir**. Registros:
+`%LOCALAPPDATA%\Muesca\registro.log`, y en la carpeta del proyecto
+`instalacion.log` y `errores.log`.
 
-```bash
-python main.py
-```
-
-Para ver los indicadores de la pastilla encendiéndose y apagándose:
-
-```bash
-python main.py --demo
-```
-
-Para salir: **clic derecho en el notch → Salir**. El registro está en
-`%LOCALAPPDATA%\Muesca\registro.log`.
+> El `.exe` que compila GitHub Actions lo bloquea el *Control inteligente de
+> aplicaciones* de Windows 11 por no estar firmado. Se resolverá en la fase 10.
 
 ## Estado por fases
 

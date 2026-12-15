@@ -5,3 +5,5 @@ venv/
 build/
 dist/
 *.spec
+instalacion.log
+errores.log
