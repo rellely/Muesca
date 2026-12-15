@@ -36,7 +36,7 @@ def _paquetes_rotos() -> bool:
     """¿Fallan las importaciones de las librerías de Windows? (p. ej. instalación a medias)."""
     if not EN_WINDOWS or not PY.exists():
         return False
-    prueba = "import PySide6.QtWidgets, psutil, winrt.windows.media.control, winrt.windows.storage.streams"
+    prueba = "import PySide6.QtWidgets, psutil, zoneinfo; zoneinfo.ZoneInfo('Europe/Madrid')"
     r = subprocess.run([str(PY), "-c", prueba], cwd=CARPETA, capture_output=True,
                        creationflags=SIN_VENTANA)
     if r.returncode != 0:

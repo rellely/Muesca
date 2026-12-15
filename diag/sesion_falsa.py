@@ -24,8 +24,7 @@ try:
     from winrt.windows.storage.streams import (DataWriter, InMemoryRandomAccessStream,
                                                RandomAccessStreamReference)
     import asyncio, base64
-    PNG = base64.b64decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHwyBNIj9/z8DAwB/ewn3VgAeYwAAAABJRU5ErkJggg==")
+    PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4oWGDFTEMLQkAcXtLAX/4iuwAAAAASUVORK5CYII=")
     async def miniatura():
         flujo = InMemoryRandomAccessStream()
         w = DataWriter(flujo)

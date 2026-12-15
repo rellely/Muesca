@@ -41,6 +41,7 @@ def captura():
     print("PNG tarjeta " + base64.b64encode(bytes(ba)).decode(), flush=True)
 
 def fin():
+    print("[modulos] winrt cargado en la app:", any(m.startswith("winrt") for m in sys.modules), flush=True)
     falsa.kill(); falsa2.kill(); app.quit()
 
 pasos = [(5000, lambda: informe("inicial")), (5200, v.abrir), (6500, captura),
