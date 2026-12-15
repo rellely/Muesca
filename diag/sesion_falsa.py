@@ -1,6 +1,9 @@
 """Crea una sesión de medios de Windows de prueba (como si fuera un reproductor)."""
+import sys
 import time
 from datetime import timedelta
+TITULO = sys.argv[1] if len(sys.argv) > 1 else "Canción de prueba"
+SONANDO = (sys.argv[2] != "pausa") if len(sys.argv) > 2 else True
 
 from winrt.windows.media import (MediaPlaybackStatus, MediaPlaybackType,
                                  SystemMediaTransportControlsButton as Boton,
@@ -15,7 +18,7 @@ for attr in ("is_play_enabled", "is_pause_enabled", "is_next_enabled", "is_previ
     setattr(smtc, attr, True)
 du = smtc.display_updater
 du.type = MediaPlaybackType.MUSIC
-du.music_properties.title = "Canción de prueba"
+du.music_properties.title = TITULO
 du.music_properties.artist = "Artista de prueba"
 try:
     from winrt.windows.storage.streams import (DataWriter, InMemoryRandomAccessStream,
@@ -37,7 +40,7 @@ except Exception as e:  # noqa: BLE001
     print("FALSA: sin miniatura:", repr(e), flush=True)
 du.update()
 
-estado = {"pos": 30.0, "t": time.monotonic(), "play": True}
+estado = {"pos": 30.0, "t": time.monotonic(), "play": SONANDO}
 
 
 def linea():
@@ -56,7 +59,7 @@ def pos_actual():
 
 
 def boton(_, args):
-    print("FALSA: botón", args.button, flush=True)
+    print("FALSA", TITULO, "botón", args.button, flush=True)
     estado["pos"], estado["t"] = pos_actual(), time.monotonic()
     if args.button == Boton.PLAY:
         estado["play"] = True
@@ -66,7 +69,7 @@ def boton(_, args):
 
 
 def buscar(_, args):
-    print("FALSA: buscar", args.requested_playback_position, flush=True)
+    print("FALSA", TITULO, "buscar", args.requested_playback_position, flush=True)
     estado["pos"], estado["t"] = args.requested_playback_position.total_seconds(), time.monotonic()
     linea()
 

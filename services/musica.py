@@ -81,6 +81,9 @@ class ServicioMusica(QObject):
         self._seguir = True
         self._caratula: tuple[tuple, bytes | None, int] = ((), None, 0)  # clave, datos, intentos
         self._inicio_s = 0.0  # start_time de la línea de tiempo (para buscar)
+        self._sesion = None   # sesión mostrada (a ella van los botones)
+        self._resumen = None  # para registrar solo cuando cambian las sesiones
+        self._errores: set[str] = set()
         if win32.ES_WINDOWS:
             threading.Thread(target=self._hilo, name="musica", daemon=True).start()
 
@@ -106,7 +109,7 @@ class ServicioMusica(QObject):
 
     async def _comando(self, accion: str, *args) -> None:
         try:
-            sesion = self._gestor.get_current_session() if self._gestor else None
+            sesion = self._sesion
             if sesion is None:
                 return
             if accion == "anterior":
@@ -148,19 +151,52 @@ class ServicioMusica(QObject):
     async def _publicar(self) -> None:
         try:
             estado = await self._leer()
-        except Exception:  # noqa: BLE001 - la app de origen puede cerrarse a mitad
-            log.debug("Lectura de música fallida", exc_info=True)
+        except Exception as e:  # noqa: BLE001 - la app de origen puede cerrarse a mitad
+            clave = repr(e)
+            if clave not in self._errores:  # registrar cada error distinto una sola vez
+                self._errores.add(clave)
+                log.warning("Lectura de música fallida", exc_info=True)
             estado = None
         self.cambiado.emit(estado)
+
+    async def _elegir_sesion(self):
+        """
+        Elige qué sesión mostrar entre TODAS las de Windows: primero la que está
+        sonando (dando prioridad a la "actual" de Windows); si ninguna suena,
+        la actual o la primera con título. Devuelve (sesion, propiedades) o (None, None).
+        """
+        from winrt.windows.media.control import \
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus as Reproduccion
+        actual = self._gestor.get_current_session()
+        todas = list(self._gestor.get_sessions())
+        if actual is not None:
+            id_actual = actual.source_app_user_model_id
+            todas = [actual] + [x for x in todas if x.source_app_user_model_id != id_actual]
+        candidatas, resumen = [], []
+        for ses in todas:
+            try:
+                props = await ses.try_get_media_properties_async()
+                titulo = (props.title or "").strip() if props is not None else ""
+                sonando = ses.get_playback_info().playback_status == Reproduccion.PLAYING
+            except Exception:  # noqa: BLE001 - una sesión rota no debe tapar a las demás
+                continue
+            resumen.append((ses.source_app_user_model_id, titulo[:40], sonando))
+            if titulo:
+                candidatas.append((sonando, ses, props))
+        if resumen != self._resumen:
+            self._resumen = resumen
+            log.info("Sesiones de medios: %s", resumen or "ninguna")
+        for sonando, ses, props in candidatas:
+            if sonando:
+                return ses, props
+        return (candidatas[0][1], candidatas[0][2]) if candidatas else (None, None)
 
     async def _leer(self) -> EstadoMusica | None:
         from winrt.windows.media.control import \
             GlobalSystemMediaTransportControlsSessionPlaybackStatus as Reproduccion
-        sesion = self._gestor.get_current_session()
+        sesion, props = await self._elegir_sesion()
+        self._sesion = sesion
         if sesion is None:
-            return None
-        props = await sesion.try_get_media_properties_async()
-        if props is None or not (props.title or "").strip():
             return None
         info = sesion.get_playback_info()
         linea = sesion.get_timeline_properties()

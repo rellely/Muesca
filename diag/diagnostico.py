@@ -10,7 +10,10 @@ import traceback, tempfile
 os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
 sys.excepthook = lambda t, v, tb: print("EXCEPCION:", "".join(traceback.format_exception(t, v, tb)), flush=True)
 
-falsa = subprocess.Popen([sys.executable, os.path.join(RAIZ, "diag", "sesion_falsa.py")])
+import time as _t
+falsa = subprocess.Popen([sys.executable, os.path.join(RAIZ, "diag", "sesion_falsa.py"), "Cancion que suena", "play"])
+_t.sleep(3)
+falsa2 = subprocess.Popen([sys.executable, os.path.join(RAIZ, "diag", "sesion_falsa.py"), "Pestana en pausa", "pausa"])
 app = QApplication(sys.argv)
 from widgets import fuentes; fuentes.inicializar()
 from notch.ventana import VentanaNotch
@@ -38,11 +41,10 @@ def captura():
     print("PNG tarjeta " + base64.b64encode(bytes(ba)).decode(), flush=True)
 
 def fin():
-    falsa.kill(); app.quit()
+    falsa.kill(); falsa2.kill(); app.quit()
 
 pasos = [(5000, lambda: informe("inicial")), (5200, v.abrir), (6500, captura),
          (6600, v.musica.play_pausa), (8000, lambda: informe("tras_pausa")),
-         (8100, v.musica.play_pausa), (9500, lambda: informe("tras_play")),
          (9600, lambda: v.musica.buscar(150)), (11000, lambda: informe("tras_buscar")),
          (11500, fin)]
 for t, f in pasos:
