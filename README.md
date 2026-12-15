@@ -38,6 +38,11 @@ Para salir: **clic derecho en el notch → Salir**. Registros:
 `%LOCALAPPDATA%\Muesca\registro.log`, y en la carpeta del proyecto
 `instalacion.log` y `errores.log`.
 
+> **Cristal:** el desenfoque lo hace la propia app (el Acrylic de Windows no
+> admite formas que no sean rectángulos). Para ello el notch se excluye de las
+> capturas: **no sale en capturas de pantalla, grabaciones ni al compartir
+> pantalla**. Si lo necesitas visible, pon `MODO_FONDO = "solido"` en `config.py`.
+
 > El `.exe` que compila GitHub Actions lo bloquea el *Control inteligente de
 > aplicaciones* de Windows 11 por no estar firmado. Se resolverá en la fase 10.
 
