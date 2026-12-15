@@ -1,11 +1,11 @@
 """
 Página de controles rápidos.
 
-    ┌────┐┌────┐ ┌──────┐┌──────┐┌──────┐┌──────┐
-    │ 60%││ n/d│ │Wi-Fi›││ BT  ›││Noche ││Enfoq.│
-    │    ││    │ ├──────┤├──────┤├──────┤├──────┤
-    │████││    │ │Silen.││Sonido││Pant. ││Ajust.│
-    └─🔊─┘└─☀─┘ └──────┘└──────┘└──────┘└──────┘
+    ┌────┐┌────┐ ┌──────┐┌──────┐┌──────┐
+    │ 60%││ n/d│ │Wi-Fi›││ BT  ›││Noche │
+    │    ││    │ ├──────┤├──────┤├──────┤
+    │████││    │ │Enfoq.││Silen.││Ajust.│
+    └─🔊─┘└─☀─┘ └──────┘└──────┘└──────┘
     [   Batería   |  Equilibrado  |  Rendimiento  ]
 """
 from PySide6.QtCore import QTimer, QUrl
@@ -49,18 +49,14 @@ class PaginaControles(QWidget):
         self.noche = Interruptor("Modo noche", "luna", NARANJA)
         self.foco = Interruptor("Enfoque", "concentracion", MORADO)
         self.silencio = Interruptor("Silenciar", "volumen", ROJO)
-        self.sonido = Interruptor("Sonido", "auriculares", flecha=True)
-        self.pantalla = Interruptor("Pantalla", "brillo")
         self.ajustes = Interruptor("Ajustes", "ajustes")
         self.ajustes.set_estado(False, "Windows")
-        self.pantalla.set_estado(False, "Ajustes")
         rejilla = QGridLayout()
         rejilla.setSpacing(8)
-        mosaicos = (self.wifi, self.bt, self.noche, self.foco,
-                    self.silencio, self.sonido, self.pantalla, self.ajustes)
+        mosaicos = (self.wifi, self.bt, self.noche, self.foco, self.silencio, self.ajustes)
         for i, w in enumerate(mosaicos):
-            rejilla.addWidget(w, i // 4, i % 4)
-        for c in range(4):
+            rejilla.addWidget(w, i // 3, i % 3)
+        for c in range(3):
             rejilla.setColumnStretch(c, 1)
         fila.addLayout(rejilla, 1)
         lay.addLayout(fila, 1)
@@ -81,9 +77,6 @@ class PaginaControles(QWidget):
         self.noche.pulsado.connect(modo_noche.servicio().alternar)
         self.foco.pulsado.connect(concentracion.servicio().alternar)
         self.silencio.pulsado.connect(self._silenciar)
-        self.sonido.pulsado.connect(abrir("ms-settings:sound"))
-        self.sonido.mas.connect(abrir("ms-settings:sound"))
-        self.pantalla.pulsado.connect(abrir("ms-settings:display"))
         self.ajustes.pulsado.connect(abrir("ms-settings:"))
         self.energia.elegido.connect(energia.servicio().poner)
         for srv in (brillo.servicio(), radios.servicio(), modo_noche.servicio(),
@@ -101,7 +94,6 @@ class PaginaControles(QWidget):
         brillo.servicio().refrescar()
         energia.servicio().refrescar()
         self._refrescar()
-        self.sonido.set_estado(False, altavoces.nombre() or "Sin salida")
         super().showEvent(e)
 
     def hideEvent(self, e):
