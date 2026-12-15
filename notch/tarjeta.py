@@ -38,6 +38,7 @@ PESTANAS = [("Inicio", "inicio"), ("Controles", "ajustes"), ("Micrófono y llama
 ALTOS = [config.ALTO_INICIO, config.ALTO_CONTROLES, config.ALTO_MICROFONO, config.ALTO_WIDGETS,
          config.ALTO_RECORDATORIOS, config.ALTO_PORTAPAPELES, config.ALTO_BANDEJA]
 PESTANA_WIDGETS = 3
+ANCHO_ESTADO = 110   # hueco reservado para la hora y la batería de la cabecera
 PESTANA_BANDEJA = 6
 
 
@@ -195,9 +196,17 @@ class TarjetaContenido(QWidget):
         raiz.setContentsMargins(m, 12, m, 16)
         raiz.setSpacing(12)
 
+        # Cabecera: pestañas centradas; hora y batería a la derecha. A la izquierda va un
+        # hueco del mismo ancho que la hora, para que las pestañas queden en el centro exacto.
         cab = QHBoxLayout()
+        cab.setSpacing(0)
         self.pestanas = BarraPestanas(PESTANAS)
         self.mini = EstadoMini()
+        self.mini.setFixedWidth(ANCHO_ESTADO)
+        hueco = QWidget()
+        hueco.setFixedWidth(ANCHO_ESTADO)
+        cab.addWidget(hueco)
+        cab.addStretch(1)
         cab.addWidget(self.pestanas)
         cab.addStretch(1)
         cab.addWidget(self.mini)
