@@ -26,6 +26,17 @@ def _manejadores() -> list[logging.Handler]:
     return manejadores
 
 
+_archivo_fallos = None
+
+
+def _registrar_fallos_graves() -> None:
+    """Si Python o Qt se cierran de golpe, faulthandler escribe dónde en fallos.log."""
+    global _archivo_fallos
+    import faulthandler
+    _archivo_fallos = open(carpeta_datos() / "fallos.log", "a", encoding="utf-8")
+    faulthandler.enable(_archivo_fallos)
+
+
 def _configurar_registro() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -45,6 +56,7 @@ def main() -> int:
     args = parser.parse_args()
 
     _configurar_registro()
+    _registrar_fallos_graves()
     logging.info("Arrancando con Python %s (%s)", sys.version.split()[0], sys.executable)
     app = QApplication(sys.argv)
     app.setApplicationName(config.NOMBRE_APP)

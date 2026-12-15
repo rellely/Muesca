@@ -1,58 +1,55 @@
-"""Diagnóstico de la fase 5 en Windows (el servidor no tiene audio, Wi-Fi ni batería)."""
-import base64, ctypes, logging, os, sys, tempfile, traceback
+"""Diagnóstico: meter un archivo en la bandeja y sacarlo arrastrando con el ratón real."""
+import ctypes, faulthandler, logging, os, sys, tempfile, threading, time, traceback
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QTimer
-from PySide6.QtGui import QColor, QImage, QPainter
+faulthandler.enable(sys.stdout)
+from PySide6.QtCore import QMimeData, QPointF, QTimer, QUrl, Qt
+from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QApplication
 logging.basicConfig(level=logging.INFO, format="LOG %(name)s: %(message)s", stream=sys.stdout)
 sys.excepthook = lambda t, v, tb: print("EXCEPCION:", "".join(traceback.format_exception(t, v, tb)), flush=True)
 app = QApplication(sys.argv)
 from widgets import fuentes; fuentes.inicializar()
-from services import audio, brillo, energia, microfono, modo_noche, notificaciones, radios
 from notch.ventana import VentanaNotch
+from notch.tarjeta import PESTANA_BANDEJA
 v = VentanaNotch(); v.show(); v._menu_abierto = True
+tmp = tempfile.mkdtemp()
+archivo = os.path.join(tmp, "informe.txt"); open(archivo, "w").write("hola")
+u = ctypes.windll.user32
 
-def png(tag, img):
-    ba = QByteArray(); buf = QBuffer(ba); buf.open(QIODevice.WriteOnly); img.save(buf, "PNG")
-    print(f"PNG {tag} " + base64.b64encode(bytes(ba)).decode(), flush=True)
+def meter():
+    """Como si se soltara un archivo desde el Explorador."""
+    datos = QMimeData(); datos.setUrls([QUrl.fromLocalFile(archivo)])
+    pos = QPointF(v.width() / 2, 10)
+    acciones = Qt.DropAction.CopyAction | Qt.DropAction.LinkAction
+    v.dragEnterEvent(QDragEnterEvent(pos.toPoint(), acciones, datos, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+    v.dropEvent(QDropEvent(pos, acciones, datos, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+    print("[meter] fichas:", v.tarjeta.bandeja.rejilla.count(), flush=True)
 
-def captura(tag):
-    img = QImage(v.size(), QImage.Format_ARGB32); img.fill(QColor("#3b5bdb"))
-    p = QPainter(img); p.drawPixmap(0, 0, v.grab()); p.end(); png(tag, img)
+def sacar():
+    ficha = v.tarjeta.bandeja.rejilla.itemAt(0).widget()
+    c = ficha.mapToGlobal(ficha.rect().center())
+    print(f"[sacar] ficha en {c.toTuple()}", flush=True)
 
-def estado():
-    print(f"[audio] altavoz={audio.altavoces.volumen()} mudo={audio.altavoces.silenciado()} "
-          f"micro={audio.microfono.silenciado()}", flush=True)
-    print(f"[brillo] disponible={brillo.servicio().disponible} valor={brillo.servicio().valor}", flush=True)
-    print(f"[radios] {radios.servicio().estados}", flush=True)
-    print(f"[energia] modo={energia.servicio().modo}", flush=True)
-    print(f"[notificaciones] acceso={notificaciones.servicio().acceso}", flush=True)
-    print(f"[micro] en_uso={microfono.servicio().en_uso} apps={microfono.servicio().apps}", flush=True)
+    def raton():
+        time.sleep(0.5)
+        u.SetCursorPos(c.x(), c.y()); time.sleep(0.3)
+        u.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.2)          # botón abajo
+        for i in range(1, 40):                                       # arrastrar hacia abajo, fuera del notch
+            u.SetCursorPos(c.x() + i * 2, c.y() + i * 12); time.sleep(0.03)
+        time.sleep(0.5)
+        u.mouse_event(0x0004, 0, 0, 0, 0)                            # soltar
+        print("[sacar] ratón soltado", flush=True)
+    threading.Thread(target=raton, daemon=True).start()
 
-def energia_prueba():
-    e = energia.servicio()
-    if e.modo is None:
-        print("[energia] no disponible", flush=True); return
-    antes = e.modo
-    e.poner("rendimiento"); print(f"[energia] tras poner rendimiento -> {e.modo}", flush=True)
-    e.poner(antes); print(f"[energia] restaurado -> {e.modo}", flush=True)
+def fin():
+    print("[fin] la app sigue viva; fichas:", v.tarjeta.bandeja.rejilla.count(), flush=True)
+    app.quit()
 
-def noche():
-    m = modo_noche.servicio(); m.activar(); print(f"[noche] activo={m.activo}", flush=True)
-    m.desactivar(); print(f"[noche] tras desactivar activo={m.activo}", flush=True)
-
-def tecla():
-    # Pulsar Ctrl+Alt+M de verdad con SendInput: el atajo global debe recibirlo
-    u = ctypes.windll.user32
-    for vk, arriba in ((0x11, 0), (0x12, 0), (0x4D, 0), (0x4D, 2), (0x12, 2), (0x11, 2)):
-        u.keybd_event(vk, 0, arriba, 0)
-
-pasos = [(5000, estado), (5200, energia_prueba), (5500, noche), (6000, tecla),
-         (7500, lambda: (v.abrir(), v.tarjeta.pestanas.set_actual(1))), (9000, lambda: captura("controles")),
-         (9500, lambda: v._aviso_notificacion(notificaciones.Notificacion(1, "WhatsApp", "Ana", "¿Cenamos a las 8?"))),
-         (11000, lambda: captura("notificacion")), (11500, app.quit)]
+pasos = [(2500, lambda: (v.abrir(), v.tarjeta.pestanas.set_actual(PESTANA_BANDEJA))),
+         (3500, meter), (5000, sacar), (11000, fin)]
 for t, f in pasos:
     QTimer.singleShot(t, f)
 app.exec()
+print("[salida] bucle terminado", flush=True)
