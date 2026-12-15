@@ -38,6 +38,37 @@ def comprobar(tag):
     p = QPainter(comp); p.drawPixmap(0, 0, v.grab()); p.end()
     b64(comp, tag)
 
+import time, ctypes
+from ctypes import wintypes
+from services import cristal
+def medir():
+    s = QGuiApplication.primaryScreen()
+    for nombre, (w, h) in (("pastilla", (240, 34)), ("tarjeta", (540, 170))):
+        t0 = time.perf_counter()
+        for _ in range(20): pix = s.grabWindow(0, 100, 0, w, h)
+        t1 = time.perf_counter()
+        img = pix.toImage()
+        for _ in range(20): cristal._desenfocar(img)
+        t2 = time.perf_counter()
+        # Captura GDI directa
+        u = ctypes.windll.user32; g = ctypes.windll.gdi32
+        g.CreateCompatibleDC.restype = wintypes.HDC; u.GetDC.restype = wintypes.HDC
+        g.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+        g.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+        g.CreateCompatibleDC.argtypes = [wintypes.HDC]; g.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+        g.BitBlt.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
+        u.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]; g.DeleteDC.argtypes = [wintypes.HDC]; g.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+        sdc = u.GetDC(None); mdc = g.CreateCompatibleDC(sdc); bmp = g.CreateCompatibleBitmap(sdc, w, h); g.SelectObject(mdc, bmp)
+        t3 = time.perf_counter()
+        for _ in range(20): g.BitBlt(mdc, 0, 0, w, h, sdc, 100, 0, 0x00CC0020)
+        t4 = time.perf_counter()
+        for _ in range(20): g.BitBlt(mdc, 0, 0, w, h, sdc, 100, 0, 0x00CC0020 | 0x40000000)
+        t5 = time.perf_counter()
+        print(f"[medida {nombre}] grabWindow={(t1-t0)*50:.1f}ms desenfoque={(t2-t1)*50:.1f}ms "
+              f"BitBlt={(t4-t3)*50:.1f}ms BitBlt+CAPTUREBLT={(t5-t4)*50:.1f}ms", flush=True)
+        g.DeleteObject(bmp); g.DeleteDC(mdc); u.ReleaseDC(None, sdc)
+QTimer.singleShot(1500, medir)
+v._menu_abierto = True  # que el sondeo del ratón no cierre el notch durante la prueba
 QTimer.singleShot(2500, lambda: comprobar("cerrado"))
 QTimer.singleShot(3000, v.abrir)
 QTimer.singleShot(5500, lambda: comprobar("abierto"))
