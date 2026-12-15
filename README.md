@@ -62,8 +62,8 @@ Los datos (tareas, recordatorios, widgets fijados) se guardan en
 ## Estado por fases
 
 - [x] 1. Notch base con estilo, cristal y animaciones
-- [x] 2. Música (sin letras, por decisión propia)
-- [ ] 3. Widgets y recordatorios
+- [x] 2. Música (sin letras de canciones)
+- [x] 3. Widgets y recordatorios
 - [ ] 4. Portapapeles y bandeja de archivos
 - [ ] 5. Controles rápidos, micrófono y notificaciones
 - [ ] 6. Barra de tareas
