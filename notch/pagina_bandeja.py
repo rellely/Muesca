@@ -4,6 +4,7 @@ Página de la bandeja de archivos.
 - Soltar archivos sobre el notch los añade (lo gestiona la ventana).
 - Cada archivo se puede arrastrar fuera (se COPIA, nunca se mueve) o quitar.
 """
+import logging
 import os
 
 from PySide6.QtCore import QFileInfo, QMimeData, QPoint, QRectF, QSize, Qt, QUrl, Signal
@@ -20,6 +21,7 @@ from widgets.iconos import pintar_glifo
 from widgets.texto import TextoRecortado
 from widgets import fuentes
 
+log = logging.getLogger(__name__)
 COLUMNAS = 5
 _IMAGENES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
 _proveedor: QFileIconProvider | None = None
@@ -102,8 +104,10 @@ class FichaArchivo(QWidget):
                                           Qt.TransformationMode.SmoothTransformation))
         drag.setHotSpot(QPoint(32, 30))
         self.arrastre.emit(True)
+        log.info("Arrastrando fuera: %s", self.ruta)
         try:
-            drag.exec(Qt.DropAction.CopyAction)  # solo copiar: el original nunca se mueve
+            resultado = drag.exec(Qt.DropAction.CopyAction)  # solo copiar: el original nunca se mueve
+            log.info("Arrastre terminado: %s", resultado)
         finally:
             self.arrastre.emit(False)
 

@@ -27,20 +27,41 @@ def meter():
     v.dropEvent(QDropEvent(pos, acciones, datos, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
     print("[meter] fichas:", v.tarjeta.bandeja.rejilla.count(), flush=True)
 
+destino = os.path.join(tempfile.mkdtemp(), "Destino")
+os.makedirs(destino)
+import subprocess
+subprocess.Popen(["explorer.exe", destino])
+
+def ventana_explorador():
+    class RECT(ctypes.Structure):
+        _fields_ = [("l", ctypes.c_long), ("t", ctypes.c_long), ("r", ctypes.c_long), ("b", ctypes.c_long)]
+    h = u.FindWindowW("CabinetWClass", None)
+    if not h:
+        return None
+    u.SetWindowPos(h, 0, 200, 300, 700, 450, 0x0040)
+    r = RECT(); u.GetWindowRect(h, ctypes.byref(r))
+    return ((r.l + r.r) // 2, (r.t + r.b) // 2 + 60)
+
 def sacar():
     ficha = v.tarjeta.bandeja.rejilla.itemAt(0).widget()
     c = ficha.mapToGlobal(ficha.rect().center())
     print(f"[sacar] ficha en {c.toTuple()}", flush=True)
 
+    destino_xy = ventana_explorador()
+    print(f"[sacar] ventana del Explorador en {destino_xy}", flush=True)
+    dx, dy = destino_xy or (c.x(), c.y() + 450)
+
     def raton():
         time.sleep(0.5)
         u.SetCursorPos(c.x(), c.y()); time.sleep(0.3)
         u.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.2)          # botón abajo
-        for i in range(1, 40):                                       # arrastrar hacia abajo, fuera del notch
-            u.SetCursorPos(c.x() + i * 2, c.y() + i * 12); time.sleep(0.03)
-        time.sleep(0.5)
+        for i in range(1, 41):                                       # arrastrar hasta el Explorador
+            u.SetCursorPos(c.x() + (dx - c.x()) * i // 40, c.y() + (dy - c.y()) * i // 40); time.sleep(0.04)
+        time.sleep(0.8)
         u.mouse_event(0x0004, 0, 0, 0, 0)                            # soltar
         print("[sacar] ratón soltado", flush=True)
+        time.sleep(3)
+        print("[sacar] en la carpeta destino:", os.listdir(destino), flush=True)
     threading.Thread(target=raton, daemon=True).start()
 
 def fin():
@@ -48,7 +69,7 @@ def fin():
     app.quit()
 
 pasos = [(2500, lambda: (v.abrir(), v.tarjeta.pestanas.set_actual(PESTANA_BANDEJA))),
-         (3500, meter), (5000, sacar), (11000, fin)]
+         (3500, meter), (6000, sacar), (16000, fin)]
 for t, f in pasos:
     QTimer.singleShot(t, f)
 app.exec()
