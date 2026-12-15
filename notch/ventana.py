@@ -445,14 +445,8 @@ class VentanaNotch(QWidget):
                             [("Abrir configuración", abrir, True), ("Ahora no", None, False)])
 
     def _al_cambiar_microfono(self) -> None:
-        m = microfono.servicio()
-        # Aviso breve al cambiar el silencio (útil con Ctrl+Alt+M)
-        if self._mic_silenciado is not None and m.silenciado is not None and m.silenciado != self._mic_silenciado:
-            texto = "Micrófono silenciado" if m.silenciado else "Micrófono activado"
-            self._encolar_aviso("mic_off" if m.silenciado else "microfono",
-                                QColor(*(config.ROJO if m.silenciado else config.VERDE)), "Micrófono", texto,
-                                "Ctrl+Alt+M para cambiarlo", [], temporal_ms=1600, con_sonido=False)
-        self._mic_silenciado = m.silenciado
+        # Sin aviso: al silenciar o activar solo cambia el icono del micrófono en la pastilla
+        self._mic_silenciado = microfono.servicio().silenciado
         self._actualizar_indicadores_fase5()
 
     def _actualizar_indicadores_fase5(self) -> None:
