@@ -65,6 +65,7 @@ class PaginaAviso(QWidget):
         while self._botones.count():
             w = self._botones.takeAt(0).widget()
             if w is not None:
+                w.hide()  # que no se dibuje mientras espera a borrarse
                 w.deleteLater()
         for nombre, accion, destacado in botones:
             b = BotonTexto(nombre, destacado=destacado, alto=32)

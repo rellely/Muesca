@@ -5,7 +5,6 @@ from widgets.w_bateria import DetalleBateria, MiniBateria
 from widgets.w_clima import DetalleClima, MiniClima
 from widgets.w_fotos import DetalleFotos, MiniFotos
 from widgets.w_mundial import DetalleMundial, MiniMundial
-from widgets.w_notificaciones import DetalleNotificaciones, MiniNotificaciones
 from widgets.w_reloj import DetalleReloj, MiniReloj
 from widgets.w_sistema import DetalleSistema, MiniSistema
 from widgets.w_tareas import DetalleTareas, MiniTareas
@@ -29,7 +28,6 @@ CATALOGO = [
     Entrada("bateria", "Batería", MiniBateria, DetalleBateria),
     Entrada("temporizador", "Temporizador", MiniTemporizador, DetalleTemporizador),
     Entrada("sistema", "Sistema", MiniSistema, DetalleSistema),
-    Entrada("notificaciones", "Notificaciones", MiniNotificaciones, DetalleNotificaciones),
 ]
 
 POR_CLAVE = {e.clave: e for e in CATALOGO}

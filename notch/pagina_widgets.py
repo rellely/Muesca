@@ -1,5 +1,5 @@
 """
-Página de widgets: cuadrícula de 3×3 mosaicos. Al pulsar uno se abre su
+Página de widgets: cuadrícula de 4×2 mosaicos. Al pulsar uno se abre su
 vista de detalle, con botones para volver y para fijarlo al escritorio.
 """
 from PySide6.QtGui import QFont
@@ -13,7 +13,7 @@ from widgets.catalogo import CATALOGO, Entrada
 from widgets.texto import TextoRecortado
 
 
-COLUMNAS = 3
+COLUMNAS = 4
 
 
 class PaginaWidgets(QWidget):

@@ -191,6 +191,7 @@ class PaginaPortapapeles(QWidget):
         while self.lista.count():
             w = self.lista.takeAt(0).widget()
             if w is not None:
+                w.hide()  # que no se dibuje mientras espera a borrarse
                 w.deleteLater()
         elementos = srv.servicio().lista(self.buscar.text().strip())
         for e in elementos:

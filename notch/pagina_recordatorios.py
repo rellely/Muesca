@@ -190,6 +190,7 @@ class PaginaRecordatorios(QWidget):
         while self.lista.count():
             w = self.lista.takeAt(0).widget()
             if w is not None:
+                w.hide()  # que no se dibuje mientras espera a borrarse
                 w.deleteLater()
         recs = srv.servicio().lista()
         for r in recs:

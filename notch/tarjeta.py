@@ -17,6 +17,7 @@ from notch.aviso import PaginaAviso
 from notch.pagina_bandeja import PaginaBandeja
 from notch.pagina_controles import PaginaControles
 from notch.pagina_microfono import PaginaMicrofono
+from notch.pagina_notificaciones import PaginaNotificaciones
 from notch.pagina_portapapeles import PaginaPortapapeles
 from notch.pagina_recordatorios import PaginaRecordatorios
 from notch.pagina_widgets import PaginaWidgets
@@ -33,13 +34,13 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
 PESTANAS = [("Inicio", "inicio"), ("Controles", "ajustes"), ("Micrófono y llamada", "auriculares"),
-            ("Widgets", "widgets"), ("Recordatorios", "calendario"), ("Portapapeles", "portapapeles"),
-            ("Bandeja", "carpeta")]
-ALTOS = [config.ALTO_INICIO, config.ALTO_CONTROLES, config.ALTO_MICROFONO, config.ALTO_WIDGETS,
-         config.ALTO_RECORDATORIOS, config.ALTO_PORTAPAPELES, config.ALTO_BANDEJA]
-PESTANA_WIDGETS = 3
+            ("Notificaciones", "notificacion"), ("Widgets", "widgets"), ("Recordatorios", "calendario"),
+            ("Portapapeles", "portapapeles"), ("Bandeja", "carpeta")]
+ALTOS = [config.ALTO_INICIO, config.ALTO_CONTROLES, config.ALTO_MICROFONO, config.ALTO_NOTIFICACIONES,
+         config.ALTO_WIDGETS, config.ALTO_RECORDATORIOS, config.ALTO_PORTAPAPELES, config.ALTO_BANDEJA]
+PESTANA_WIDGETS = 4
+PESTANA_BANDEJA = 7
 ANCHO_ESTADO = 110   # hueco reservado para la hora y la batería de la cabecera
-PESTANA_BANDEJA = 6
 
 
 def fecha_larga(d: datetime) -> str:
@@ -216,12 +217,14 @@ class TarjetaContenido(QWidget):
         self.inicio = PaginaInicio()
         self.controles = PaginaControles()
         self.microfono = PaginaMicrofono()
+        self.notificaciones = PaginaNotificaciones()
         self.widgets = PaginaWidgets()
         self.recordatorios = PaginaRecordatorios()
         self.portapapeles = PaginaPortapapeles()
         self.bandeja = PaginaBandeja()
         self.aviso = PaginaAviso()
-        for pagina in (self.inicio, self.controles, self.microfono, self.widgets, self.recordatorios,
+        for pagina in (self.inicio, self.controles, self.microfono, self.notificaciones, self.widgets,
+                       self.recordatorios,
                        self.portapapeles, self.bandeja, self.aviso):
             self._pila.addWidget(pagina)
         raiz.addLayout(self._pila, 1)

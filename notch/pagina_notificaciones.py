@@ -1,6 +1,6 @@
 """
-Widget de notificaciones de Windows: las últimas en miniatura y el historial
-(hasta 50) en grande. Los avisos en el notch siguen saliendo igual.
+Pestaña de notificaciones de Windows: historial de las últimas 50.
+Los avisos en el notch siguen saliendo igual cuando llega una nueva.
 """
 from PySide6.QtCore import QRectF, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter
@@ -13,7 +13,6 @@ from widgets import estilos, fuentes
 from widgets.boton_texto import BotonTexto
 from widgets.dibujo import texto
 from widgets.iconos import pintar_glifo
-from widgets.mosaico import Mosaico
 from widgets.texto import TextoRecortado
 
 AZUL = QColor(10, 132, 255)
@@ -26,33 +25,6 @@ def mensaje_vacio() -> str:
     if acceso == "no_disponible":
         return "Notificaciones no disponibles"
     return "Sin notificaciones"
-
-
-class MiniNotificaciones(Mosaico):
-    titulo = "Notificaciones"
-    icono = "notificacion"
-
-    def __init__(self, parent=None, con_fondo=True):
-        super().__init__(parent, con_fondo)
-        srv.servicio().cambiado.connect(self.repintar)
-        srv.servicio().estado.connect(self.repintar)
-
-    def pintar(self, p, r, escala):
-        lista = srv.servicio().historial
-        if not lista:
-            texto(p, r, mensaje_vacio(), 11.5 * escala, QFont.Weight.Medium, config.TEXTO_SECUNDARIO,
-                  alin=Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, recortar=False)
-            return
-        alto = 27 * escala
-        caben = max(1, int((r.height() + 3) // alto))
-        for i, n in enumerate(lista[:caben]):
-            y = r.top() + i * alto
-            texto(p, QRectF(r.left(), y - 2, r.width() - 34 * escala, 14 * escala), n.app or "Windows",
-                  10.5 * escala, QFont.Weight.DemiBold, config.TEXTO_SECUNDARIO)
-            texto(p, QRectF(r.right() - 34 * escala, y - 2, 34 * escala, 14 * escala), hace_cuanto(n.fecha).replace("hace ", ""),
-                  10 * escala, color=config.TEXTO_SECUNDARIO, alin=Qt.AlignmentFlag.AlignRight)
-            texto(p, QRectF(r.left(), y + 11 * escala, r.width(), 15 * escala), n.titulo, 11.5 * escala,
-                  QFont.Weight.Medium)
 
 
 class FilaNotificacion(QWidget):
@@ -84,7 +56,7 @@ class FilaNotificacion(QWidget):
         p.end()
 
 
-class DetalleNotificaciones(QWidget):
+class PaginaNotificaciones(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         lay = QVBoxLayout(self)
@@ -118,6 +90,7 @@ class DetalleNotificaciones(QWidget):
         while self.lista.count():
             w = self.lista.takeAt(0).widget()
             if w is not None:
+                w.hide()  # que no se dibuje mientras espera a borrarse
                 w.deleteLater()
         historial = srv.servicio().historial
         for n in historial:

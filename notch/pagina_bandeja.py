@@ -251,6 +251,7 @@ class PaginaBandeja(QWidget):
         while self.rejilla.count():
             w = self.rejilla.takeAt(0).widget()
             if w is not None:
+                w.hide()  # que no se dibuje mientras espera a borrarse
                 w.deleteLater()
         rutas = srv.servicio().rutas()
         for i, ruta in enumerate(rutas):

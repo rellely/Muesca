@@ -135,6 +135,7 @@ class DetalleTareas(QWidget):
         while self.lista.count():
             w = self.lista.takeAt(0).widget()
             if w is not None:
+                w.hide()  # que no se dibuje mientras espera a borrarse
                 w.deleteLater()
         tareas = srv.servicio().lista()
         for t in tareas:
