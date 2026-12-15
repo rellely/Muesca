@@ -10,6 +10,11 @@ logging.basicConfig(level=logging.INFO, format="LOG %(name)s: %(message)s", stre
 sys.excepthook = lambda t, v, tb: print("EXCEPCION:", "".join(traceback.format_exception(t, v, tb)), flush=True)
 app = QApplication(sys.argv)
 from widgets import fuentes; fuentes.inicializar()
+from PySide6.QtGui import QFont, QFontInfo
+for peso in (QFont.Weight.Light, QFont.Weight.Normal, QFont.Weight.Medium, QFont.Weight.DemiBold):
+    for display in (False, True):
+        fi = QFontInfo(fuentes.fuente(14, peso, display))
+        print(f"[fuente] pedido={peso.name} display={display} -> {fi.family()} / {fi.styleName()} / peso={fi.weight()}", flush=True)
 from services import portapapeles, bandeja
 from notch.ventana import VentanaNotch
 v = VentanaNotch(); v.show(); v._menu_abierto = True
@@ -59,7 +64,11 @@ pasos = [
     (17000, lambda: captura("bandeja")),
     (17200, lambda: v.tarjeta.pestanas.set_actual(3)),
     (18500, lambda: captura("portapapeles")),
-    (19000, app.quit),
+    (18700, lambda: v.tarjeta.pestanas.set_actual(1)),
+    (20000, lambda: captura("widgets")),
+    (20200, lambda: v.tarjeta.pestanas.set_actual(0)),
+    (21500, lambda: captura("inicio")),
+    (22000, app.quit),
 ]
 for t, f in pasos:
     QTimer.singleShot(t, f)
