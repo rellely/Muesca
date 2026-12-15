@@ -17,7 +17,9 @@ from widgets.iconos import pintar_bateria, pintar_glifo, qcolor
 INDICADORES = {
     "musica": config.ROSA,
     "temporizador": config.NARANJA,
-    "mic_off": config.ROJO,
+    "concentracion": (150, 148, 255, 255),
+    "llamada": config.VERDE,      # micrófono en uso (con contador)
+    "mic_off": config.ROJO,       # micrófono silenciado
 }
 
 ICONO = 16          # lado del hueco de cada indicador

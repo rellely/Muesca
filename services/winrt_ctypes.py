@@ -163,6 +163,33 @@ def esperar(operacion: Objeto, limite_s: float = 5.0) -> Objeto | None:
     return operacion.objeto(PRIMERO + 2)
 
 
+def esperar_valor(operacion: Objeto, tipo=ctypes.c_int32, limite_s: float = 5.0):
+    """Como esperar(), para IAsyncOperation de un valor simple (enum, número)."""
+    info = operacion.consultar(IID_IASYNCINFO)
+    fin = time.monotonic() + limite_s
+    while True:
+        estado = info.valor(PRIMERO + 1, ctypes.c_int)
+        if estado == 1:
+            return operacion.valor(PRIMERO + 2, tipo)
+        if estado in (2, 3) or time.monotonic() > fin:
+            raise ErrorWinRT(f"operación asíncrona no completada (estado {estado})")
+        time.sleep(0.005)
+
+
+def vector(vista: Objeto | None) -> list[Objeto]:
+    """Elementos de un IVectorView<T> de objetos (GetAt = 6, Size = 7)."""
+    if vista is None:
+        return []
+    elementos = []
+    for i in range(vista.valor(PRIMERO + 1, ctypes.c_uint32)):
+        salida = ctypes.c_void_p()
+        vista.llamar(PRIMERO, ctypes.c_uint32(i), ctypes.byref(salida),
+                     argtypes=(ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)))
+        if salida.value:
+            elementos.append(Objeto(salida.value))
+    return elementos
+
+
 def esperar_bool(operacion: Objeto, limite_s: float = 5.0) -> bool:
     """Como esperar(), para IAsyncOperation<bool>."""
     info = operacion.consultar(IID_IASYNCINFO)

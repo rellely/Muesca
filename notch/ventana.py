@@ -27,7 +27,8 @@ import config
 from notch.forma import construir_contorno, construir_forma
 from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
 from notch.tarjeta import PESTANA_BANDEJA, TarjetaContenido
-from services import bandeja, cristal, portapapeles, recordatorios, sonido, temporizador, win32
+from services import (bandeja, concentracion, cristal, microfono, modo_noche, notificaciones,
+                      portapapeles, recordatorios, sonido, temporizador, win32)
 from services.recordatorios import REPETICIONES
 from services.temporizador import formato as formato_tiempo
 from services.bateria import leer_bateria
@@ -139,6 +140,15 @@ class VentanaNotch(QWidget):
         self._arrastre_entrante = False   # archivos encima del notch
         self._arrastre_saliente = False   # sacando un archivo de la bandeja
         self.tarjeta.bandeja.arrastre.connect(self._al_arrastrar_fuera)
+
+        # Controles, micrófono y notificaciones (fase 5)
+        self._numero_aviso = 0
+        self._mic_silenciado = None
+        microfono.servicio().cambiado.connect(self._al_cambiar_microfono)
+        concentracion.servicio().cambiado.connect(self._actualizar_indicadores_fase5)
+        notificaciones.servicio().nueva.connect(self._aviso_notificacion)
+        QGuiApplication.instance().aboutToQuit.connect(modo_noche.servicio().desactivar)
+        self._al_cambiar_microfono()
 
         # Música (fase 2)
         self.musica = ServicioMusica(self)
@@ -331,6 +341,8 @@ class VentanaNotch(QWidget):
 
     # ------------------------------------------------------------------ datos
     def _actualizar_hora(self, forzar: bool = False) -> None:
+        if hasattr(self, "_mic_silenciado") and microfono.servicio().en_uso:
+            self._actualizar_indicadores_fase5()  # el contador de llamada avanza cada segundo
         ahora = datetime.now()
         hora = ahora.strftime("%H:%M")
         if forzar or hora != self._estado.hora:
@@ -381,8 +393,9 @@ class VentanaNotch(QWidget):
                                 ("Repetir", lambda total=t.total: t.iniciar(total), False),
                             ])
 
-    def _encolar_aviso(self, *aviso) -> None:
-        self._avisos.append(aviso)
+    def _encolar_aviso(self, *aviso, temporal_ms: int = 0, con_sonido: bool = True) -> None:
+        """temporal_ms > 0: el aviso se cierra solo (salvo con el ratón encima)."""
+        self._avisos.append((aviso, temporal_ms, con_sonido))
         if not self.tarjeta.en_aviso:
             self._siguiente_aviso()
 
@@ -390,9 +403,57 @@ class VentanaNotch(QWidget):
         if not self._avisos:
             self.tarjeta.cerrar_aviso()
             return
-        self.tarjeta.mostrar_aviso(*self._avisos.pop(0))
-        sonido.avisar()
+        aviso, temporal_ms, con_sonido = self._avisos.pop(0)
+        self.tarjeta.mostrar_aviso(*aviso)
+        self._numero_aviso += 1
+        if temporal_ms:
+            numero = self._numero_aviso
+            QTimer.singleShot(temporal_ms, lambda: self._caducar_aviso(numero))
+        if con_sonido and not concentracion.servicio().activo:
+            sonido.avisar()
         self.abrir()
+
+    def _caducar_aviso(self, numero: int) -> None:
+        if numero != self._numero_aviso or not self.tarjeta.en_aviso:
+            return  # ya se contestó o hay otro aviso
+        if self._forma(3.0).contains(QPointF(self.mapFromGlobal(QCursor.pos()))):
+            QTimer.singleShot(1500, lambda: self._caducar_aviso(numero))  # se está leyendo
+            return
+        self._siguiente_aviso()
+
+    # ------------------------------------------------------ fase 5: avisos
+    def _aviso_notificacion(self, nota) -> None:
+        if concentracion.servicio().activo:
+            return
+        self._encolar_aviso("notificacion", QColor(10, 132, 255), nota.app or "Notificación",
+                            nota.titulo, nota.texto, [("Cerrar", None, False)],
+                            temporal_ms=config.NOTIFICACION_MS, con_sonido=False)
+
+    def _al_cambiar_microfono(self) -> None:
+        m = microfono.servicio()
+        # Aviso breve al cambiar el silencio (útil con Ctrl+Alt+M)
+        if self._mic_silenciado is not None and m.silenciado is not None and m.silenciado != self._mic_silenciado:
+            texto = "Micrófono silenciado" if m.silenciado else "Micrófono activado"
+            self._encolar_aviso("mic_off" if m.silenciado else "microfono",
+                                QColor(*(config.ROJO if m.silenciado else config.VERDE)), "Micrófono", texto,
+                                "Ctrl+Alt+M para cambiarlo", [], temporal_ms=1600, con_sonido=False)
+        self._mic_silenciado = m.silenciado
+        self._actualizar_indicadores_fase5()
+
+    def _actualizar_indicadores_fase5(self) -> None:
+        m = microfono.servicio()
+        silenciado = bool(m.silenciado)
+        contador = formato_tiempo(m.duracion()) if m.en_uso else ""
+        self._estado.textos.pop("llamada", None)
+        self._estado.textos.pop("mic_off", None)
+        if m.en_uso:
+            self._estado.textos["mic_off" if silenciado else "llamada"] = contador
+        cambios = {"mic_off": silenciado, "llamada": m.en_uso and not silenciado,
+                   "concentracion": concentracion.servicio().activo}
+        for nombre, activo in cambios.items():
+            if activo != (nombre in self._estado.indicadores):
+                self.set_indicador(nombre, activo)
+        self.update()
 
     def _al_cambiar_temporizador(self) -> None:
         t = temporizador.servicio()
