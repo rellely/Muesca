@@ -50,7 +50,7 @@ SONDEO_RATON_MS = 30           # frecuencia de comprobación de la posición del
 # "auto": desenfoque en tiempo real de lo que hay detrás (si se puede); si no, negro.
 # "solido": negro sólido. Úsalo si quieres que el notch salga en capturas y
 #           grabaciones (el desenfoque obliga a excluirlo de ellas).
-MODO_FONDO = "auto"
+MODO_FONDO = "solido"   # predeterminado: negro. Pon "auto" para el cristal desenfocado
 
 FPS_CRISTAL_CERRADO = 15       # capturas por segundo con el notch cerrado
 FPS_CRISTAL_ABIERTO = 30       # ... abierto o animándose
