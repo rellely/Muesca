@@ -25,12 +25,20 @@ def _carpeta_datos() -> Path:
     return carpeta
 
 
+def _manejadores() -> list[logging.Handler]:
+    manejadores: list[logging.Handler] = [
+        logging.FileHandler(_carpeta_datos() / "registro.log", encoding="utf-8")]
+    # En el .exe sin consola sys.stderr es None: solo se registra en archivo
+    if sys.stderr is not None:
+        manejadores.append(logging.StreamHandler())
+    return manejadores
+
+
 def _configurar_registro() -> None:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[logging.FileHandler(_carpeta_datos() / "registro.log", encoding="utf-8"),
-                  logging.StreamHandler()],
+        handlers=_manejadores(),
     )
 
     # Que un error inesperado quede en el registro en vez de perderse

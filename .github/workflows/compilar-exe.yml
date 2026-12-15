@@ -1,0 +1,48 @@
+# Compila Muesca.exe en Windows con PyInstaller en cada push.
+# Descarga: pestaña Actions -> última ejecución -> "Muesca-windows".
+name: Compilar .exe
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Compilar con PyInstaller
+        # --onedir (carpeta) arranca más rápido y da menos falsos positivos
+        # de antivirus que --onefile.
+        run: pyinstaller --noconfirm --windowed --onedir --name Muesca main.py
+
+      - name: Prueba de arranque (10 s sin cerrarse)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\Muesca\Muesca.exe" -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) {
+            Write-Host "La app se cerró con código $($p.ExitCode)"
+            Get-Content "$env:LOCALAPPDATA\Muesca\registro.log" -ErrorAction SilentlyContinue
+            exit 1
+          }
+          Stop-Process -Id $p.Id -Force
+          Get-Content "$env:LOCALAPPDATA\Muesca\registro.log" -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Muesca-windows
+          path: dist/Muesca
+          retention-days: 30
