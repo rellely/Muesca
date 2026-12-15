@@ -59,6 +59,18 @@ DIBUJADOS = {"sol", "sol_nube", "nube", "lluvia", "nieve", "tormenta", "niebla",
              "foto", "chip", "bateria_icono"}
 
 
+_contornos: dict[tuple[str, int], QPainterPath] = {}
+
+
+def _contorno_glifo(glifo: str, fuente) -> QPainterPath:
+    clave = (glifo, fuente.pixelSize())
+    if clave not in _contornos:
+        camino = QPainterPath()
+        camino.addText(0, 0, fuente, glifo)
+        _contornos[clave] = camino
+    return _contornos[clave]
+
+
 def qcolor(rgba: tuple[int, int, int, int]) -> QColor:
     return QColor(*rgba)
 
@@ -72,9 +84,15 @@ def pintar_glifo(p: QPainter, rect: QRectF, nombre: str, color: QColor, px: floa
     f = fuentes.fuente_iconos(px)
     p.save()
     if f is not None and nombre in GLIFOS:
-        p.setFont(f)
-        p.setPen(color)
-        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, GLIFOS[nombre])
+        # Centrar por el dibujo real del icono (no por la caja de la letra, que deja
+        # los iconos de Segoe un poco desplazados)
+        contorno = _contorno_glifo(GLIFOS[nombre], f)
+        caja = contorno.boundingRect()
+        p.translate(rect.center() - caja.center())
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.drawPath(contorno)
     else:
         r = min(rect.width(), rect.height()) * 0.22
         p.setPen(Qt.PenStyle.NoPen)
