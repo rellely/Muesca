@@ -1,0 +1,328 @@
+"""
+Ventana del notch.
+
+Diseño técnico:
+- La ventana tiene SIEMPRE el tamaño máximo (tarjeta abierta + margen para el
+  rebote) y está pegada arriba y centrada en el monitor principal.
+- La forma visible se anima con la propiedad `progreso` (0 = pastilla,
+  1 = tarjeta; con OutBack pasa un poco de 1 y vuelve: el rebote).
+- En Windows, cada fotograma se recorta la ventana a la forma con
+  SetWindowRgn: fuera de ella no hay cristal y los clics pasan a lo de debajo.
+- Abrir/cerrar se decide sondeando la posición del ratón (más fiable que
+  enter/leave con una ventana que cambia de forma).
+"""
+import logging
+from datetime import datetime
+
+from PySide6.QtCore import (Property, QEasingCurve, QPointF, QPropertyAnimation, QRect,
+                            QRectF, Qt, QTimer, QVariantAnimation)
+from PySide6.QtGui import (QAction, QCursor, QGuiApplication, QPainter, QPen, QRegion,
+                           QTransform)
+from PySide6.QtWidgets import QGraphicsOpacityEffect, QMenu, QWidget
+
+import config
+from notch.forma import construir_contorno, construir_forma
+from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
+from notch.tarjeta import TarjetaContenido
+from services import cristal, win32
+from services.bateria import leer_bateria
+from widgets import fuentes
+from widgets.iconos import qcolor
+
+log = logging.getLogger(__name__)
+
+# Holgura para que el rebote (progreso > 1) no se salga de la ventana
+_HOLGURA = 1.10
+
+
+def _lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def _limitar(v: float, lo: float = 0.0, hi: float = 1.0) -> float:
+    return max(lo, min(hi, v))
+
+
+class VentanaNotch(QWidget):
+    def __init__(self, demo: bool = False):
+        flags = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
+                 | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.NoDropShadowWindowHint)
+        super().__init__(None, flags)
+        self.setWindowTitle(config.NOMBRE_APP)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+
+        self._progreso = 0.0
+        self._abierto = False          # estado objetivo (hacia dónde anima)
+        self._menu_abierto = False
+        self._ultima_region = None
+        self._estado = EstadoPastilla()
+        self._ancho_pastilla = ancho_necesario(self._estado)
+
+        ancho = round(config.TARJETA_ANCHO * _HOLGURA + 2 * config.OREJA + 8)
+        alto = round(config.TARJETA_ALTO * _HOLGURA + 8)
+        self.setFixedSize(ancho, alto)
+
+        # Contenido de la tarjeta (aparece con fundido al final de la apertura)
+        self.tarjeta = TarjetaContenido(self)
+        self.tarjeta.setGeometry(self._rect_tarjeta_final())
+        self._opacidad_tarjeta = QGraphicsOpacityEffect(self.tarjeta)
+        self._opacidad_tarjeta.setOpacity(0.0)
+        self.tarjeta.setGraphicsEffect(self._opacidad_tarjeta)
+        self.tarjeta.hide()
+
+        # Animaciones
+        self._anim = QPropertyAnimation(self, b"progreso", self)
+        self._anim_ancho = QVariantAnimation(self)
+        self._anim_ancho.setDuration(config.ANIM_ANCHO_MS)
+        self._anim_ancho.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim_ancho.valueChanged.connect(self._al_cambiar_ancho)
+
+        # Retardos de apertura y cierre
+        self._t_abrir = self._temporizador(config.RETARDO_ABRIR_MS, self.abrir, unico=True)
+        self._t_cerrar = self._temporizador(config.RETARDO_CERRAR_MS, self.cerrar, unico=True)
+
+        # Temporizadores periódicos
+        self._temporizador(config.SONDEO_RATON_MS, self._sondear_raton).start()
+        self._temporizador(1000, self._actualizar_hora).start()
+        self._temporizador(config.INTERVALO_BATERIA_MS, self._actualizar_bateria).start()
+        self._temporizador(config.INTERVALO_ENCIMA_MS,
+                           lambda: win32.forzar_encima(self._hwnd)).start()
+        if demo:
+            self._paso_demo = 0
+            self._temporizador(2500, self._demo).start()
+
+        # Crear el HWND ya (antes de mostrar) para aplicar cristal y región sin parpadeos
+        self._hwnd = int(self.winId())
+        win32.quitar_adornos_dwm(self._hwnd)
+        self._modo_fondo = cristal.aplicar_cristal(self._hwnd)
+        log.info("Modo de fondo: %s", self._modo_fondo)
+
+        # Reaccionar a cambios de monitor principal, resolución o DPI
+        app = QGuiApplication.instance()
+        app.primaryScreenChanged.connect(self._conectar_pantalla)
+        self._pantalla = None
+        self._conectar_pantalla()
+
+        self._actualizar_bateria()
+        self._actualizar_hora(forzar=True)
+
+    # ------------------------------------------------------------------ util
+    def _temporizador(self, ms: int, fn, unico: bool = False) -> QTimer:
+        t = QTimer(self)
+        t.setInterval(ms)
+        t.setSingleShot(unico)
+        t.timeout.connect(fn)
+        return t
+
+    @property
+    def es_cristal(self) -> bool:
+        return self._modo_fondo in ("acrylic", "blur")
+
+    # -------------------------------------------------------------- geometría
+    def _rect_tarjeta_final(self) -> QRect:
+        x = (self.width() - config.TARJETA_ANCHO) / 2
+        return QRect(round(x), 0, config.TARJETA_ANCHO, config.TARJETA_ALTO)
+
+    def _cuerpo_actual(self) -> tuple[QRectF, float]:
+        """Rectángulo del cuerpo y radio inferior para el progreso actual."""
+        t = self._progreso
+        ancho = _lerp(self._ancho_pastilla, config.TARJETA_ANCHO, t)
+        alto = _lerp(config.PASTILLA_ALTO, config.TARJETA_ALTO, t)
+        radio = _lerp(config.PASTILLA_RADIO, config.TARJETA_RADIO, _limitar(t))
+        x = (self.width() - ancho) / 2
+        return QRectF(x, 0, ancho, alto), radio
+
+    def _forma(self, inflado: float = 0.0):
+        cuerpo, radio = self._cuerpo_actual()
+        if inflado:
+            cuerpo = cuerpo.adjusted(-inflado, 0, inflado, inflado)
+            radio += inflado
+        return construir_forma(cuerpo, radio, config.OREJA)
+
+    # -------------------------------------------------------- propiedad animada
+    def _get_progreso(self) -> float:
+        return self._progreso
+
+    def _set_progreso(self, valor: float) -> None:
+        self._progreso = valor
+        self._refrescar_forma()
+
+    progreso = Property(float, _get_progreso, _set_progreso)
+
+    def _al_cambiar_ancho(self, valor) -> None:
+        self._ancho_pastilla = float(valor)
+        self._refrescar_forma()
+
+    def _refrescar_forma(self) -> None:
+        # Fundido del contenido de la tarjeta en el último tramo de la apertura
+        opacidad = _limitar((self._progreso - 0.72) / 0.28)
+        self._opacidad_tarjeta.setOpacity(opacidad)
+        visible = opacidad > 0.01
+        if visible:
+            # Recorta el contenido al cuerpo actual (por si aún no ha crecido del todo)
+            cuerpo, _ = self._cuerpo_actual()
+            visible_rect = cuerpo.toAlignedRect().intersected(self.tarjeta.geometry())
+            self.tarjeta.setMask(QRegion(visible_rect.translated(-self.tarjeta.pos())))
+        if visible != self.tarjeta.isVisible():
+            self.tarjeta.setVisible(visible)
+        self._actualizar_region()
+        self.update()
+
+    def _actualizar_region(self) -> None:
+        """Recorta la ventana real a la forma (solo Windows), en píxeles físicos."""
+        if not win32.ES_WINDOWS or not hasattr(self, "_hwnd"):
+            return
+        dpr = self.devicePixelRatioF()
+        # Con cristal la región ES la forma (el borde del cristal queda en escalones de 1 px
+        # físico: limitación de Windows). En sólido se infla 2 px para que el
+        # suavizado que pinta Qt quede dentro y el borde se vea perfecto.
+        path = self._forma(0.0 if self.es_cristal else 2.0)
+        poligono = path.toFillPolygon(QTransform.fromScale(dpr, dpr))
+        puntos = tuple((round(pt.x()), round(pt.y())) for pt in poligono)
+        if puntos == self._ultima_region:
+            return
+        if win32.aplicar_region(self._hwnd, list(puntos)):
+            self._ultima_region = puntos
+
+    # -------------------------------------------------------------- pantalla
+    def _conectar_pantalla(self, *_):
+        if self._pantalla is not None:
+            try:
+                self._pantalla.geometryChanged.disconnect(self._recolocar)
+            except (RuntimeError, TypeError):
+                pass
+        self._pantalla = QGuiApplication.primaryScreen()
+        self._pantalla.geometryChanged.connect(self._recolocar)
+        self._recolocar()
+
+    def _recolocar(self, *_):
+        g = self._pantalla.geometry()
+        self.move(g.x() + (g.width() - self.width()) // 2, g.y())
+        self._ultima_region = None  # el DPI puede haber cambiado
+        self._actualizar_region()
+
+    def moveEvent(self, e):
+        super().moveEvent(e)
+        self._ultima_region = None
+        self._actualizar_region()
+
+    # ------------------------------------------------------------ abrir/cerrar
+    def abrir(self) -> None:
+        if self._abierto:
+            return
+        self._abierto = True
+        curva = QEasingCurve(QEasingCurve.Type.OutBack)
+        curva.setOvershoot(config.ANIM_REBOTE)
+        self._animar_a(1.0, config.ANIM_ABRIR_MS, curva)
+
+    def cerrar(self) -> None:
+        if not self._abierto:
+            return
+        self._abierto = False
+        self._animar_a(0.0, config.ANIM_CERRAR_MS, QEasingCurve(QEasingCurve.Type.OutCubic))
+
+    def _animar_a(self, destino: float, ms: int, curva: QEasingCurve) -> None:
+        self._anim.stop()
+        self._anim.setStartValue(self._progreso)
+        self._anim.setEndValue(destino)
+        # Si se interrumpe a mitad, la duración es proporcional a lo que falta
+        falta = abs(destino - self._progreso)
+        self._anim.setDuration(max(120, round(ms * min(1.0, falta))))
+        self._anim.setEasingCurve(curva)
+        self._anim.start()
+
+    def _sondear_raton(self) -> None:
+        if self._menu_abierto:
+            return
+        pos = QPointF(self.mapFromGlobal(QCursor.pos()))
+        # Un poco de margen hace la pastilla más fácil de "atrapar"
+        dentro = self._forma(3.0).contains(pos)
+        if dentro:
+            self._t_cerrar.stop()
+            if not self._abierto and not self._t_abrir.isActive():
+                self._t_abrir.start()
+        else:
+            self._t_abrir.stop()
+            if self._abierto and not self._t_cerrar.isActive():
+                self._t_cerrar.start()
+
+    # ------------------------------------------------------------------ datos
+    def _actualizar_hora(self, forzar: bool = False) -> None:
+        ahora = datetime.now()
+        hora = ahora.strftime("%H:%M")
+        if forzar or hora != self._estado.hora:
+            self._estado.hora = hora
+            self.tarjeta.actualizar(ahora, self._estado.bateria)
+            self.update()
+
+    def _actualizar_bateria(self) -> None:
+        self._estado.bateria = leer_bateria()
+        self.tarjeta.bateria.set_estado(self._estado.bateria)
+        self._ajustar_ancho_pastilla()
+
+    def set_indicador(self, nombre: str, activo: bool) -> None:
+        """API para fases siguientes: 'musica', 'temporizador', 'mic_off'."""
+        if activo:
+            self._estado.indicadores.add(nombre)
+        else:
+            self._estado.indicadores.discard(nombre)
+        self._ajustar_ancho_pastilla()
+
+    def _ajustar_ancho_pastilla(self) -> None:
+        objetivo = ancho_necesario(self._estado)
+        if abs(objetivo - self._ancho_pastilla) < 0.5:
+            self.update()
+            return
+        self._anim_ancho.stop()
+        self._anim_ancho.setStartValue(self._ancho_pastilla)
+        self._anim_ancho.setEndValue(objetivo)
+        self._anim_ancho.start()
+
+    def _demo(self) -> None:
+        """--demo: va encendiendo y apagando indicadores para probar la pastilla."""
+        combinaciones = [set(), {"musica"}, {"musica", "temporizador"},
+                         {"musica", "temporizador", "mic_off"}, {"mic_off"}]
+        self._paso_demo = (self._paso_demo + 1) % len(combinaciones)
+        for n in ("musica", "temporizador", "mic_off"):
+            self.set_indicador(n, n in combinaciones[self._paso_demo])
+
+    # ---------------------------------------------------------------- pintura
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        cuerpo, radio = self._cuerpo_actual()
+        forma = construir_forma(cuerpo, radio, config.OREJA)
+        fondo = config.CRISTAL_CAPA if self.es_cristal else config.FONDO_SOLIDO
+        p.fillPath(forma, qcolor(fondo))
+        # Brillo muy sutil en el contorno (sin el borde superior)
+        p.strokePath(construir_contorno(cuerpo.adjusted(0.5, 0, -0.5, -0.5), radio - 0.5,
+                                        config.OREJA), QPen(qcolor(config.CONTORNO), 1.0))
+
+        # La pastilla desaparece rápido al empezar a abrir
+        pintar_pastilla(p, cuerpo, self._estado, _limitar(1.0 - self._progreso * 3.5))
+        p.end()
+
+    # ------------------------------------------------------------------ menú
+    def contextMenuEvent(self, e):
+        menu = QMenu(self)
+        menu.setWindowFlags(menu.windowFlags() | Qt.WindowType.FramelessWindowHint
+                            | Qt.WindowType.NoDropShadowWindowHint)
+        menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        menu.setFont(fuentes.fuente(13))
+        menu.setStyleSheet(
+            "QMenu { background: rgba(24,24,26,245); border: 1px solid rgba(255,255,255,30);"
+            " border-radius: 10px; padding: 6px; color: white; }"
+            "QMenu::item { padding: 6px 18px; border-radius: 6px; }"
+            "QMenu::item:selected { background: rgba(255,255,255,30); }")
+        salir = QAction(f"Salir de {config.NOMBRE_APP}", menu)
+        salir.triggered.connect(QGuiApplication.instance().quit)
+        menu.addAction(salir)
+        self._menu_abierto = True
+        try:
+            menu.exec(e.globalPos())
+        finally:
+            self._menu_abierto = False
