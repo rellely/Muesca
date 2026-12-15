@@ -1,5 +1,5 @@
 """
-Página de widgets: cuadrícula de 4×2 mosaicos. Al pulsar uno se abre su
+Página de widgets: cuadrícula de 3×3 mosaicos. Al pulsar uno se abre su
 vista de detalle, con botones para volver y para fijarlo al escritorio.
 """
 from PySide6.QtGui import QFont
@@ -11,6 +11,9 @@ from widgets.boton_icono import BotonIcono
 from widgets.boton_texto import BotonTexto
 from widgets.catalogo import CATALOGO, Entrada
 from widgets.texto import TextoRecortado
+
+
+COLUMNAS = 3
 
 
 class PaginaWidgets(QWidget):
@@ -25,7 +28,7 @@ class PaginaWidgets(QWidget):
         for i, entrada in enumerate(CATALOGO):
             mini = entrada.mini()
             mini.abrir.connect(lambda e=entrada: self.abrir(e))
-            rejilla.addWidget(mini, i // 4, i % 4)
+            rejilla.addWidget(mini, i // COLUMNAS, i % COLUMNAS)
         self._pila.addWidget(rejilla_w)
 
         # Vista de detalle (se rellena al abrir)

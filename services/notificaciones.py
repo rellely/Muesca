@@ -17,11 +17,11 @@ import ctypes
 import logging
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
-from services import win32
+from services import almacen, win32
 
 log = logging.getLogger(__name__)
 CLASE = "Windows.UI.Notifications.Management.UserNotificationListener"
@@ -36,17 +36,40 @@ class Notificacion:
     app: str
     titulo: str
     texto: str
+    fecha: float = field(default_factory=time.time)
+
+
+HISTORIAL_MAX = 50
 
 
 class ServicioNotificaciones(QObject):
     nueva = Signal(object)    # Notificacion
     estado = Signal(str)      # "permitido" | "denegado" | "no_disponible"
+    cambiado = Signal()       # el historial ha cambiado
 
     def __init__(self):
         super().__init__()
         self.acceso = "desconocido"
+        self.historial: list[Notificacion] = []
+        for d in almacen.cargar("notificaciones", []):
+            try:
+                self.historial.append(Notificacion(**d))
+            except TypeError:
+                pass
+        self.nueva.connect(self._guardar_en_historial)  # en el hilo de la interfaz
         if win32.ES_WINDOWS:
             threading.Thread(target=self._hilo, name="notificaciones", daemon=True).start()
+
+    def _guardar_en_historial(self, nota: Notificacion) -> None:
+        self.historial.insert(0, nota)
+        del self.historial[HISTORIAL_MAX:]
+        almacen.guardar("notificaciones", [asdict(n) for n in self.historial])
+        self.cambiado.emit()
+
+    def borrar_historial(self) -> None:
+        self.historial = []
+        almacen.guardar("notificaciones", [])
+        self.cambiado.emit()
 
     def _leer(self, wr, n) -> Notificacion | None:
         id_ = n.valor(8, ctypes.c_uint32)

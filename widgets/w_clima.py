@@ -36,13 +36,14 @@ class MiniClima(Mosaico):
         if c is None:
             texto(p, r, "Sin datos aún", 12 * escala, color=config.TEXTO_SECUNDARIO)
             return
-        lado = 30 * escala
-        pintar_dibujado(p, QRectF(r.left(), r.top() + 2, lado, lado), icono(c.codigo, c.es_de_dia), BLANCO)
-        texto(p, QRectF(r.left() + lado + 6 * escala, r.top(), r.width() - lado, lado + 4),
-              f"{c.temperatura:.0f}°", 26 * escala, QFont.Weight.Light, display=True)
-        texto(p, QRectF(r.left(), r.top() + lado + 6 * escala, r.width(), 16 * escala),
+        lado = min(28 * escala, r.height() * 0.5)
+        pintar_dibujado(p, QRectF(r.left(), r.top(), lado, lado), icono(c.codigo, c.es_de_dia), BLANCO)
+        texto(p, QRectF(r.left() + lado + 6 * escala, r.top() - 2, r.width() - lado, lado + 4),
+              f"{c.temperatura:.0f}°", 24 * escala, QFont.Weight.Light, display=True)
+        resto = r.height() - lado
+        texto(p, QRectF(r.left(), r.top() + lado + resto * 0.05, r.width(), resto * 0.47),
               srv.descripcion(c.codigo), 11.5 * escala, QFont.Weight.Medium)
-        texto(p, QRectF(r.left(), r.top() + lado + 22 * escala, r.width(), 16 * escala),
+        texto(p, QRectF(r.left(), r.top() + lado + resto * 0.5, r.width(), resto * 0.47),
               f"Máx. {c.maxima:.0f}°  Mín. {c.minima:.0f}°", 11 * escala, color=config.TEXTO_SECUNDARIO)
 
 

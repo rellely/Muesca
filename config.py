@@ -19,7 +19,7 @@ PASTILLA_HUECO_CENTRAL = 36    # espacio libre en el centro (estética "cámara"
 # Abierto (tarjeta). La altura depende de la pestaña.
 TARJETA_ANCHO = 560
 ALTO_INICIO = 196
-ALTO_WIDGETS = 290
+ALTO_WIDGETS = 350
 ALTO_RECORDATORIOS = 290
 ALTO_CONTROLES = 258
 ALTO_MICROFONO = 252
