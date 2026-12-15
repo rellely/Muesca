@@ -1,4 +1,4 @@
-# Temporal: diagnóstico visual en Windows (se lanza al cambiar diag/)
+# Temporal: diagnóstico en Windows (se lanza al cambiar diag/ o este archivo)
 name: Diagnóstico Windows
 on:
   push:
@@ -10,10 +10,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip }
-      - run: pip install -r requirements.txt winrt-Windows.Media winrt-Windows.Media.Playback
-      - run: pip list | findstr /i winrt
-        shell: cmd
-      - name: Diagnóstico
-        env: { DIAG_OUT: capturas }
-        run: python diag/diagnostico.py
+        with: { python-version: "3.12" }
+      - name: Primera ejecución del lanzador (instalación completa)
+        shell: pwsh
+        run: |
+          python Muesca.pyw
+          Start-Sleep -Seconds 3
+          Get-Process python*, pythonw* -ErrorAction SilentlyContinue | Stop-Process -Force
+          .venv\Scripts\python -c "import winrt.windows.media.control; print('IMPORT OK 1')"
+      - name: Romper la instalación a propósito
+        shell: pwsh
+        run: |
+          .venv\Scripts\python -m pip uninstall -y winrt-Windows.Media.Control
+          .venv\Scripts\python -c "import winrt.windows.media.control" ; if ($LASTEXITCODE -ne 0) { Write-Host "ROTO (esperado)" }
+          exit 0
+      - name: Segunda ejecución del lanzador (debe repararlo)
+        shell: pwsh
+        run: |
+          python Muesca.pyw
+          Start-Sleep -Seconds 6
+          .venv\Scripts\python -c "import winrt.windows.media.control; print('IMPORT OK 2')"
+          Get-Content instalacion.log -Tail 15
+          Get-Content "$env:LOCALAPPDATA\Muesca\registro.log" -Tail 8
+          Get-Process python*, pythonw* -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit 0

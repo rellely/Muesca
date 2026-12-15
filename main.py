@@ -45,6 +45,7 @@ def main() -> int:
     args = parser.parse_args()
 
     _configurar_registro()
+    logging.info("Arrancando con Python %s (%s)", sys.version.split()[0], sys.executable)
     app = QApplication(sys.argv)
     app.setApplicationName(config.NOMBRE_APP)
     app.setQuitOnLastWindowClosed(False)

@@ -32,8 +32,22 @@ def _huella() -> str:
     return hashlib.sha256((CARPETA / "requirements.txt").read_bytes()).hexdigest()
 
 
+def _paquetes_rotos() -> bool:
+    """¿Fallan las importaciones de las librerías de Windows? (p. ej. instalación a medias)."""
+    if not EN_WINDOWS or not PY.exists():
+        return False
+    prueba = "import PySide6.QtWidgets, psutil, winrt.windows.media.control, winrt.windows.storage.streams"
+    r = subprocess.run([str(PY), "-c", prueba], cwd=CARPETA, capture_output=True,
+                       creationflags=SIN_VENTANA)
+    if r.returncode != 0:
+        with open(REGISTRO, "a", encoding="utf-8") as log:
+            log.write("\nComprobación de paquetes fallida:\n" + r.stderr.decode(errors="replace"))
+    return r.returncode != 0
+
+
 def _hace_falta_instalar() -> bool:
-    return not PY.exists() or not MARCA.exists() or MARCA.read_text().strip() != _huella()
+    return (not PY.exists() or not MARCA.exists() or MARCA.read_text().strip() != _huella()
+            or _paquetes_rotos())
 
 
 def _ejecutar(args: list[str], log) -> None:
@@ -55,6 +69,12 @@ def _instalar() -> None:
             _ejecutar([str(base), "-m", "venv", str(VENV)], log)
         _ejecutar([str(PY), "-m", "pip", "install", "--disable-pip-version-check",
                    "-r", "requirements.txt"], log)
+        if _paquetes_rotos():
+            # Reinstalar desde cero las librerías que fallan, sin usar la caché de pip
+            _ejecutar([str(PY), "-m", "pip", "install", "--disable-pip-version-check",
+                       "--force-reinstall", "--no-cache-dir", "-r", "requirements.txt"], log)
+            if _paquetes_rotos():
+                raise RuntimeError("Las librerías siguen sin cargar tras reinstalarlas")
     MARCA.write_text(_huella())
 
 

@@ -140,7 +140,7 @@ class ServicioMusica(QObject):
             from winrt.windows.media.control import \
                 GlobalSystemMediaTransportControlsSessionManager as Gestor
         except ImportError:
-            log.error("Faltan los paquetes winrt: no habrá música")
+            log.exception("No se pueden cargar los paquetes winrt: no habrá música")
             return
         self._gestor = await Gestor.request_async()
         log.info("Servicio de música listo")
