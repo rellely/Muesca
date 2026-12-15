@@ -168,7 +168,10 @@ class ServicioMusica(QObject):
                 self._errores.add(clave)
                 log.warning("Lectura de música fallida", exc_info=True)
             estado = None
-        self.cambiado.emit(estado)
+        try:
+            self.cambiado.emit(estado)
+        except RuntimeError:  # la app se está cerrando
+            self._seguir = False
 
     def _elegir_sesion(self):
         """
