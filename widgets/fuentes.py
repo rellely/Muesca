@@ -45,8 +45,20 @@ def inicializar() -> None:
     _cache["iconos"] = _primera_disponible(["Segoe Fluent Icons", "Segoe MDL2 Assets"])
 
 
+# Un grado más de grosor (config.LETRA_MAS_GRUESA), como la letra de los iPhone
+_MAS_GRUESA = {
+    QFont.Weight.Light: QFont.Weight.Normal,
+    QFont.Weight.Normal: QFont.Weight.Medium,
+    QFont.Weight.Medium: QFont.Weight.DemiBold,
+    QFont.Weight.DemiBold: QFont.Weight.Bold,
+}
+
+
 def fuente(px: float, peso: QFont.Weight = QFont.Weight.Normal, display: bool = False) -> QFont:
     """Fuente de texto con tamaño en píxeles lógicos."""
+    import config
+    if config.LETRA_MAS_GRUESA:
+        peso = _MAS_GRUESA.get(peso, peso)
     f = QFont(_cache.get("display" if display else "texto", "Segoe UI"))
     f.setPixelSize(max(1, round(px)))
     f.setWeight(peso)

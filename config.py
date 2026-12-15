@@ -66,6 +66,9 @@ CONTORNO = (255, 255, 255, 26)
 #   "windows":  el de Windows (DirectWrite: más finas, ajustadas a los píxeles)
 MOTOR_LETRAS = "freetype"
 
+# Letra un grado más gruesa (estilo iPhone): normal -> media, media -> seminegrita...
+LETRA_MAS_GRUESA = True
+
 # --- Colores y tipografía -----------------------------------------------------
 TEXTO = (255, 255, 255, 255)
 TEXTO_SECUNDARIO = (255, 255, 255, 150)
