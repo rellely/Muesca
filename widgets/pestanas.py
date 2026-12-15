@@ -9,6 +9,9 @@ from PySide6.QtWidgets import QWidget
 from widgets import fuentes
 from widgets.iconos import pintar_glifo
 
+ANCHO = 34        # ancho de cada pestaña
+SEPARACION = 2
+
 
 class BarraPestanas(QWidget):
     cambiada = Signal(int)
@@ -26,8 +29,8 @@ class BarraPestanas(QWidget):
         self._recalcular()
 
     def _recalcular(self) -> None:
-        self._anchos = [38] * len(self._pestanas)
-        self.setFixedWidth(round(sum(self._anchos) + 4 * (len(self._pestanas) - 1)))
+        self._anchos = [ANCHO] * len(self._pestanas)
+        self.setFixedWidth(round(sum(self._anchos) + SEPARACION * (len(self._pestanas) - 1)))
 
     @property
     def actual(self) -> int:
@@ -44,7 +47,7 @@ class BarraPestanas(QWidget):
         x = 0.0
         for w in self._anchos:
             yield QRectF(x, 0, w, self.height())
-            x += w + 4
+            x += w + SEPARACION
 
     def _indice_en(self, pos) -> int:
         return next((i for i, r in enumerate(self._rects()) if r.contains(pos)), -1)
