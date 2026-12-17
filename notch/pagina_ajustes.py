@@ -29,7 +29,8 @@ from widgets.interruptor_si_no import InterruptorSiNo
 from widgets.separador import Separador
 
 SECCIONES = [("estilo", "Estilo", "paleta"), ("apartados", "Apartados", "lista"),
-             ("widgets", "Widgets", "widgets"), ("barra", "Barra", "barra_tareas")]
+             ("widgets", "Widgets", "widgets"), ("barra", "Barra", "barra_tareas"),
+             ("sistema", "Sistema", "encendido")]
 
 
 class _Seccion(QWidget):
@@ -444,6 +445,51 @@ class SeccionBarra(QWidget):
                 self._fila.interruptor.set_activo(activo, animar=True)
 
 
+class SeccionSistema(QWidget):
+    """Arranque con Windows y accesos directos (fase 10)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from services import integracion as sistema
+        self._sistema = sistema
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 6, 4)
+        lay.setSpacing(8)
+        lay.addWidget(_titulo("Sistema"))
+        self._fila = FilaInterruptor("arrancar_con_windows", "Abrir al iniciar Windows",
+                                     "Muesca se abre sola al encender", "encendido",
+                                     lambda _c: bool(ajustes.servicio().get("arrancar_con_windows")),
+                                     lambda _c, si: ajustes.servicio().poner("arrancar_con_windows", si))
+        lay.addWidget(self._fila)
+        fila = QHBoxLayout()
+        self._boton = BotonTexto("Acceso en el escritorio", "escritorio", alto=28)
+        self._boton.clicked.connect(self._crear_acceso)
+        fila.addWidget(self._boton)
+        fila.addStretch(1)
+        lay.addLayout(fila)
+        self._estado = QLabel("Muesca también está en el menú Inicio: búscala por su nombre.")
+        self._estado.setWordWrap(True)
+        self._estado.setFont(fuentes.fuente(11))
+        self._estado.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
+        lay.addWidget(self._estado)
+        lay.addStretch(1)
+        ajustes.servicio().cambiado.connect(self._refrescar)
+
+    def _refrescar(self, clave: str) -> None:
+        if clave == "arrancar_con_windows":
+            activo = bool(ajustes.servicio().get("arrancar_con_windows"))
+            if self._fila.interruptor.activo() != activo:
+                self._fila.interruptor.set_activo(activo, animar=True)
+
+    def _crear_acceso(self) -> None:
+        ok = self._sistema.acceso_escritorio()
+        if ok:
+            from services import almacen
+            almacen.guardar("acceso_escritorio", str(self._sistema.RAIZ))
+        self._estado.setText("Acceso directo creado en el escritorio." if ok else
+                             "No se pudo crear el acceso directo (mira registro.log).")
+
+
 class PaginaAjustes(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -467,7 +513,8 @@ class PaginaAjustes(QWidget):
         self._pila = QStackedLayout()
         self._paginas: dict[str, QWidget] = {}
         for clave, contenido in (("estilo", SeccionEstilo()), ("apartados", SeccionApartados()),
-                                 ("widgets", SeccionWidgets()), ("barra", SeccionBarra())):
+                                 ("widgets", SeccionWidgets()), ("barra", SeccionBarra()),
+                                 ("sistema", SeccionSistema())):
             zona = QScrollArea()
             zona.setWidgetResizable(True)
             zona.setStyleSheet(estilos.DESPLAZABLE)

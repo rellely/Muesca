@@ -64,8 +64,13 @@ def main() -> int:
         # Mismo motor de letras que en Linux (opción del complemento de Windows de Qt)
         os.environ["QT_QPA_PLATFORM"] = "windows:fontengine=freetype"
     logging.info("Arrancando con Python %s (%s)", sys.version.split()[0], sys.executable)
+    from services import integracion
+    integracion.fijar_identidad()  # nombre e icono propios en Windows (no "Python")
     app = QApplication(sys.argv)
     app.setApplicationName(config.NOMBRE_APP)
+    if integracion.ICONO.exists():
+        from PySide6.QtGui import QIcon
+        app.setWindowIcon(QIcon(str(integracion.ICONO)))
     app.setQuitOnLastWindowClosed(False)
 
     # Una sola instancia: si ya hay un notch abierto, salir sin hacer nada
@@ -99,6 +104,14 @@ def main() -> int:
     ajustes.servicio().cambiado.connect(aplicar_barra)
     barra.desactivada_por_emergencia.connect(lambda: ajustes.servicio().poner("barra_tareas", False))
     aplicar_barra()
+
+    # Fase 10: arranque con Windows y acceso en el menú Inicio (en segundo plano)
+    if ajustes.servicio().get("arrancar_con_windows") and integracion.apagado_en_windows():
+        ajustes.servicio().poner("arrancar_con_windows", False)  # lo apagaste en Windows: se respeta
+    integracion.poner_al_dia(bool(ajustes.servicio().get("arrancar_con_windows")))
+    ajustes.servicio().cambiado.connect(
+        lambda clave: integracion.poner_arranque(bool(ajustes.servicio().get(clave)))
+        if clave == "arrancar_con_windows" else None)
     return app.exec()
 
 

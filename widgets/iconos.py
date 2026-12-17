@@ -49,6 +49,8 @@ GLIFOS = {
     "lista": "\uE8FD",         # BulletedList
     "ethernet": "\uE839",      # Ethernet
     "barra_tareas": "\uE75B",  # (ventana con barra abajo)
+    "encendido": "\uE7E8",     # PowerButton
+    "escritorio": "\uE7F4",    # TVMonitor
     "portapapeles": "\uE77F",  # Paste
     "copiar": "\uE8C8",        # Copy
     "texto": "\uE8D2",         # TextBulletListSquare... (párrafo)

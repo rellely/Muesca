@@ -48,6 +48,7 @@ def _predeterminados() -> dict:
         "widgets_ocultos": [],
         "barra_tareas": config.BARRA_TAREAS,
         "barra_forma": config.BARRA_FORMA,
+        "arrancar_con_windows": config.ARRANCAR_CON_WINDOWS,
     }
 
 
