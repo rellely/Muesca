@@ -47,21 +47,37 @@ def chevron(lista):
         if "hidden" in t or "ocult" in t or "overflow" in t or e.id == "SystemTrayIcon":
             return e
 
-for modo in ("visible", "oculta"):
-    if modo == "oculta":
-        shell.ocultar_windows(); esperar(1)
-    els = uia.elementos(tray)
-    c = chevron(els)
-    print(f"[{modo}] chevron:", c, flush=True)
-    antes = set(ventanas_visibles())
-    if c:
-        print(f"[{modo}] invocar:", c.invocar(), flush=True)
-    esperar(2)
-    nuevas = set(ventanas_visibles()) - antes
-    print(f"[{modo}] ventanas nuevas:", nuevas, flush=True)
-    foto(modo)
-    uia.soltar_todos(els)
-    u32.keybd_event(0x1B, 0, 0, 0); u32.keybd_event(0x1B, 0, 2, 0)  # Esc
-    esperar(1)
+def overflow():
+    return u32.FindWindowW("TopLevelWindowForOverflowXamlIsland", None)
+
+def rect(h):
+    from ctypes import wintypes
+    r = wintypes.RECT(); u32.GetWindowRect(h, ctypes.byref(r)); return (r.left, r.top, r.right, r.bottom)
+
+# A) elemento guardado con la barra visible, invocado con la barra oculta
+guardados = uia.elementos(tray)
+c = chevron(guardados)
+shell.ocultar_windows(); esperar(1)
+print("[A] invocar guardado:", c.invocar() if c else None, flush=True)
+esperar(1.5)
+h = overflow(); print("[A] overflow visible:", bool(h and u32.IsWindowVisible(h)), rect(h) if h else None, flush=True)
+foto("A")
+u32.keybd_event(0x1B, 0, 0, 0); u32.keybd_event(0x1B, 0, 2, 0); esperar(1)
+
+# B) mostrar la barra un instante, invocar, ocultar
+t0 = time.time()
+u32.ShowWindow(tray, 4)  # SW_SHOWNOACTIVATE
+els = uia.elementos(tray); c = chevron(els)
+print("[B] chevron:", c, "invocar:", c.invocar() if c else None, flush=True)
+u32.ShowWindow(tray, 0)
+print("[B] tiempo visible ms:", round((time.time() - t0) * 1000), flush=True)
+esperar(1.5)
+h = overflow(); print("[B] overflow visible:", bool(h and u32.IsWindowVisible(h)), rect(h) if h else None, flush=True)
+foto("B")
+# C) mover el menú a otra posición
+if h:
+    u32.SetWindowPos(h, 0, 300, 500, 0, 0, 0x0001 | 0x0004 | 0x0010)
+    esperar(0.8); print("[C] tras mover:", rect(h), u32.IsWindowVisible(h), flush=True); foto("C")
+uia.soltar_todos(els); uia.soltar_todos(guardados)
 shell.restaurar_windows()
 icono.hide()
