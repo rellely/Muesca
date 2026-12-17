@@ -149,6 +149,8 @@ def ver_cambio(tag):
     print(f"HIJO: [{tag}] delante={quien()} bloc_delante={u32.GetForegroundWindow() == bloc_h()} menu_abierto={g.barra._menu_del_sistema_abierto()}", flush=True)
 paso(20000, otra_ventana)
 paso(20600, lambda: ver_cambio("otra app delante"))
+paso(20650, otra_ventana)
+paso(20680, lambda: ver_cambio("otra app delante (2)"))
 paso(20700, lambda: tecla(0x5B))
 paso(21700, lambda: ver_cambio("menu Inicio abierto"))
 paso(21800, lambda: clic_boton_de("notepad.exe"))

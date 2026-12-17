@@ -568,18 +568,30 @@ class VentanaBarra(QWidget):
             ventanas.activar(boton.ventanas[(indices[0] + 1) % len(boton.ventanas)].hwnd)
         QTimer.singleShot(150, self.refrescar)
 
-    def _activar_insistiendo(self, hwnd: int, nombre: str, intento: int = 0) -> None:
+    def _activar_insistiendo(self, hwnd: int, nombre: str, intento: int = 0, comprobar: int = 2) -> None:
         """Traer una ventana delante. Justo al cerrarse el menú Inicio, Windows pasa un
-        momento sin ventana activa y rechaza el cambio: se reintenta unas cuantas veces."""
+        momento sin ventana activa y rechaza el cambio, y al terminar de cerrarse
+        puede devolver el foco a lo que había antes: se reintenta y se comprueba
+        un poco después que sigue delante."""
         ventanas.activar(hwnd)
         if ventanas.activa() == hwnd:
             if intento:
                 log.info("Activar %s: ok al intento %d", nombre, intento + 1)
+            if comprobar:
+                QTimer.singleShot(250, lambda: self._sigue_delante(hwnd, nombre, comprobar - 1))
             return
         if intento < 8:
             QTimer.singleShot(70, lambda: self._activar_insistiendo(hwnd, nombre, intento + 1))
         else:
             log.warning("No se pudo traer delante %s", nombre)
+
+    def _sigue_delante(self, hwnd: int, nombre: str, comprobar: int) -> None:
+        delante = ventanas.activa()
+        if delante != hwnd and (not delante or self._es_del_sistema(delante)):
+            log.info("El menú del sistema se quedó el foco: se vuelve a traer %s", nombre)
+            self._activar_insistiendo(hwnd, nombre, 0, comprobar)
+        elif comprobar:
+            QTimer.singleShot(250, lambda: self._sigue_delante(hwnd, nombre, comprobar - 1))
 
     def _abrir_nueva(self, boton: BotonApp) -> None:
         destino = getattr(boton, "lnk", None) or boton.ruta_icono
