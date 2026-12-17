@@ -90,6 +90,9 @@ class ServicioPortapapeles(QObject):
     def _al_cambiar(self) -> None:
         if time.monotonic() < self._ignorar_hasta:
             return
+        from services import ajustes
+        if not ajustes.servicio().apartado_visible("portapapeles"):
+            return  # Portapapeles desactivado: no se guarda nada de lo que se copia
         try:
             datos = self._clip.mimeData()
             if datos is None or _excluido(datos):

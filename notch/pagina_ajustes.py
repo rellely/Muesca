@@ -25,9 +25,10 @@ from widgets.boton_texto import BotonTexto
 from widgets.dibujo import texto
 from widgets.iconos import pintar_glifo
 from widgets.interruptor import Selector
+from widgets.interruptor_si_no import InterruptorSiNo
 from widgets.separador import Separador
 
-SECCIONES = [("estilo", "Estilo", "paleta")]
+SECCIONES = [("estilo", "Estilo", "paleta"), ("apartados", "Apartados", "lista")]
 
 
 class _Seccion(QWidget):
@@ -219,6 +220,68 @@ class SeccionEstilo(QWidget):
         self.aviso.setVisible(srv.reinicio_pendiente())
 
 
+class FilaApartado(QWidget):
+    """Un apartado: icono, nombre, descripción e interruptor."""
+
+    def __init__(self, clave: str, nombre: str, descripcion: str, glifo: str, parent=None):
+        super().__init__(parent)
+        self.clave, self.nombre, self.descripcion, self.glifo = clave, nombre, descripcion, glifo
+        self.setFixedHeight(46)
+        self.interruptor = InterruptorSiNo(ajustes.servicio().apartado_visible(clave), self)
+        self.interruptor.cambiado.connect(lambda si: ajustes.servicio().mostrar_apartado(self.clave, si))
+
+    def resizeEvent(self, e):
+        self.interruptor.move(self.width() - self.interruptor.width() - 10,
+                              (self.height() - self.interruptor.height()) // 2)
+        super().resizeEvent(e)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect())
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 14))
+        p.drawRoundedRect(r, 11, 11)
+        activo = self.interruptor.activo()
+        circulo = QRectF(9, (r.height() - 28) / 2, 28, 28)
+        p.setBrush(QColor(255, 255, 255, 30))
+        p.drawEllipse(circulo)
+        pintar_glifo(p, circulo, self.glifo, QColor(255, 255, 255, 230 if activo else 120), 12)
+        ancho = r.width() - 46 - 62
+        texto(p, QRectF(46, 5, ancho, 18), self.nombre, 12.5, QFont.Weight.DemiBold,
+              config.TEXTO if activo else config.TEXTO_SECUNDARIO)
+        texto(p, QRectF(46, 23, ancho, 16), self.descripcion, 11, color=config.TEXTO_SECUNDARIO)
+        p.end()
+
+
+class SeccionApartados(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 6, 4)
+        lay.setSpacing(6)
+        lay.addWidget(_titulo("Apartados"))
+        nota = QLabel("Elige qué pestañas quieres ver en el notch. Inicio y Configuración están siempre.")
+        nota.setWordWrap(True)
+        nota.setFont(fuentes.fuente(11))
+        nota.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
+        lay.addWidget(nota)
+        self.filas = []
+        for clave, nombre, descripcion, glifo in ajustes.APARTADOS:
+            fila = FilaApartado(clave, nombre, descripcion, glifo)
+            fila.interruptor.cambiado.connect(lambda _si, f=fila: f.update())
+            lay.addWidget(fila)
+            self.filas.append(fila)
+        lay.addStretch(1)
+        ajustes.servicio().cambiado.connect(self._refrescar)
+
+    def _refrescar(self, clave: str) -> None:
+        if clave == "apartados_ocultos":
+            for f in self.filas:
+                f.interruptor.set_activo(ajustes.servicio().apartado_visible(f.clave))
+                f.update()
+
+
 class PaginaAjustes(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -241,7 +304,7 @@ class PaginaAjustes(QWidget):
 
         self._pila = QStackedLayout()
         self._paginas: dict[str, QWidget] = {}
-        for clave, contenido in (("estilo", SeccionEstilo()),):
+        for clave, contenido in (("estilo", SeccionEstilo()), ("apartados", SeccionApartados())):
             zona = QScrollArea()
             zona.setWidgetResizable(True)
             zona.setStyleSheet(estilos.DESPLAZABLE)

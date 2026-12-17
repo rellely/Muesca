@@ -23,6 +23,7 @@ from notch.pagina_portapapeles import PaginaPortapapeles
 from notch.pagina_recordatorios import PaginaRecordatorios
 from notch.pagina_widgets import PaginaWidgets
 from notch.seccion_musica import SeccionMusica
+from services import ajustes
 from services.bateria import EstadoBateria
 from services.musica import EstadoMusica
 from widgets import fuentes
@@ -35,9 +36,13 @@ DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "doming
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
-PESTANAS = [("Inicio", "inicio"), ("Controles", "deslizadores"), ("Micrófono y llamada", "auriculares"),
-            ("Notificaciones", "notificacion"), ("Widgets", "widgets"), ("Recordatorios", "calendario"),
-            ("Portapapeles", "portapapeles"), ("Bandeja", "carpeta"), ("Configuración", "ajustes")]
+# (clave, nombre, icono). La clave es la de services/ajustes.APARTADOS para poder ocultarlas.
+PESTANAS = [("inicio", "Inicio", "inicio"), ("controles", "Controles", "deslizadores"),
+            ("microfono", "Micrófono y llamada", "auriculares"), ("notificaciones", "Notificaciones", "notificacion"),
+            ("widgets", "Widgets", "widgets"), ("recordatorios", "Recordatorios", "calendario"),
+            ("portapapeles", "Portapapeles", "portapapeles"), ("bandeja", "Bandeja", "carpeta"),
+            ("ajustes", "Configuración", "ajustes")]
+INDICE = {clave: i for i, (clave, _, _) in enumerate(PESTANAS)}
 ALTOS = [config.ALTO_INICIO, config.ALTO_CONTROLES, config.ALTO_MICROFONO, config.ALTO_NOTIFICACIONES,
          config.ALTO_WIDGETS, config.ALTO_RECORDATORIOS, config.ALTO_PORTAPAPELES, config.ALTO_BANDEJA,
          config.ALTO_AJUSTES]
@@ -206,7 +211,7 @@ class TarjetaContenido(QWidget):
         # hueco del mismo ancho que la hora, para que las pestañas queden en el centro exacto.
         cab = QHBoxLayout()
         cab.setSpacing(0)
-        self.pestanas = BarraPestanas(PESTANAS, separador_antes=PESTANA_AJUSTES)
+        self.pestanas = BarraPestanas([(n, g) for _, n, g in PESTANAS], separador_antes=PESTANA_AJUSTES)
         self.mini = EstadoMini()
         self.mini.setFixedWidth(ANCHO_ESTADO)
         # A la izquierda: botón de captura de pantalla (solo en Inicio)
@@ -246,6 +251,8 @@ class TarjetaContenido(QWidget):
 
         self._en_aviso = False
         self.pestanas.cambiada.connect(self._al_cambiar_pestana)
+        ajustes.servicio().cambiado.connect(self._al_cambiar_ajuste)
+        self._aplicar_apartados()
         self.aviso.terminado.connect(self.aviso_terminado)
 
     # ------------------------------------------------------------- pestañas
@@ -259,6 +266,15 @@ class TarjetaContenido(QWidget):
             if i == PESTANA_WIDGETS:
                 self.widgets.volver()
             self.alto_cambiado.emit(self.alto_deseado())
+
+    def _al_cambiar_ajuste(self, clave: str) -> None:
+        if clave == "apartados_ocultos":
+            self._aplicar_apartados()
+
+    def _aplicar_apartados(self) -> None:
+        """Ocultar las pestañas desactivadas en Configuración > Apartados."""
+        srv = ajustes.servicio()
+        self.pestanas.set_ocultas({INDICE[c] for c, _, _, _ in ajustes.APARTADOS if not srv.apartado_visible(c)})
 
     # ---------------------------------------------------------------- avisos
     @property

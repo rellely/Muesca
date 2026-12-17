@@ -535,7 +535,8 @@ class VentanaNotch(QWidget):
         return [u.toLocalFile() for u in datos.urls() if u.isLocalFile()]
 
     def dragEnterEvent(self, e):
-        if self._arrastre_saliente or not self._archivos_de(e):
+        if (self._arrastre_saliente or not self._archivos_de(e)
+                or not ajustes.servicio().apartado_visible("bandeja")):  # Bandeja desactivada
             e.ignore()
             return
         e.setDropAction(Qt.DropAction.LinkAction)  # solo se guarda la referencia

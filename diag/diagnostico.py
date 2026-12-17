@@ -26,10 +26,12 @@ def poner(c):
     ajustes.servicio().poner("fondo", c)
     print(f"[fondo] {c} -> modo={v._modo_fondo} hilo={v._hilo_cristal is not None}", flush=True)
 
-pasos = [(1500, lambda: (v.abrir(), v.tarjeta.pestanas.set_actual(8))), (3000, lambda: captura("ajustes")),
-         (3200, lambda: poner("cristal")), (4500, lambda: captura("cristal")),
-         (4700, lambda: poner("berenjena")), (5500, lambda: poner("cristal")), (6500, lambda: poner("negro")),
-         (6700, lambda: v.tarjeta.pestanas.set_actual(1)), (8000, lambda: captura("controles")), (8300, app.quit)]
+def apartados():
+    v.tarjeta.ajustes.mostrar("apartados")
+    ajustes.servicio().mostrar_apartado("widgets", False)
+
+pasos = [(1500, lambda: (v.abrir(), v.tarjeta.pestanas.set_actual(8))), (1800, apartados),
+         (3200, lambda: captura("apartados")), (3500, app.quit)]
 for t, f in pasos:
     QTimer.singleShot(t, f)
 app.exec()

@@ -22,6 +22,18 @@ FONDOS = [
 ]
 COLORES = {clave: color for clave, _, color in FONDOS}
 
+# Apartados (pestañas) que se pueden ocultar: (clave, nombre, descripción, icono)
+# Inicio y Configuración están siempre visibles.
+APARTADOS = [
+    ("controles", "Controles", "Volumen, brillo, Wi-Fi, Bluetooth, energía", "deslizadores"),
+    ("microfono", "Micrófono y llamada", "Silenciar, contador y niveles de sonido", "auriculares"),
+    ("notificaciones", "Notificaciones", "Historial de notificaciones de Windows", "notificacion"),
+    ("widgets", "Widgets", "Reloj, clima, tareas, fotos, sistema...", "widgets"),
+    ("recordatorios", "Recordatorios", "Avisos con hora y repetición", "calendario"),
+    ("portapapeles", "Portapapeles", "Historial de lo que copias", "portapapeles"),
+    ("bandeja", "Bandeja", "Arrastrar archivos al notch", "carpeta"),
+]
+
 # Ajustes que solo se aplican del todo al reiniciar la app
 NECESITAN_REINICIO = {"letra_gruesa", "motor_letras"}
 
@@ -31,6 +43,7 @@ def _predeterminados() -> dict:
         "fondo": "cristal" if config.MODO_FONDO == "auto" else "negro",
         "letra_gruesa": config.LETRA_MAS_GRUESA,
         "motor_letras": config.MOTOR_LETRAS,
+        "apartados_ocultos": [],
     }
 
 
@@ -57,6 +70,15 @@ class ServicioAjustes(QObject):
         almacen.guardar("ajustes", self.valores)
         aplicar_a_config(self)
         self.cambiado.emit(clave)
+
+    def apartado_visible(self, clave: str) -> bool:
+        return clave not in self.valores["apartados_ocultos"]
+
+    def mostrar_apartado(self, clave: str, si: bool) -> None:
+        ocultos = [c for c in self.valores["apartados_ocultos"] if c != clave]
+        if not si:
+            ocultos.append(clave)
+        self.poner("apartados_ocultos", ocultos)
 
     def reinicio_pendiente(self) -> bool:
         return any(self.valores[k] != self._al_arrancar[k] for k in NECESITAN_REINICIO)

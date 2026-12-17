@@ -45,6 +45,7 @@ GLIFOS = {
     "camara": "\uE722",        # Camera
     "paleta": "\uE790",        # Color (paleta)
     "deslizadores": "\uE9E9",  # Equalizer (controles)
+    "lista": "\uE8FD",         # BulletedList
     "portapapeles": "\uE77F",  # Paste
     "copiar": "\uE8C8",        # Copy
     "texto": "\uE8D2",         # TextBulletListSquare... (párrafo)
