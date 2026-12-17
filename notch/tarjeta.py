@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QStackedLayout, QVBoxLayout, 
 
 import config
 from notch.aviso import PaginaAviso
+from notch.pagina_ajustes import PaginaAjustes
 from notch.pagina_bandeja import PaginaBandeja
 from notch.pagina_controles import PaginaControles
 from notch.pagina_microfono import PaginaMicrofono
@@ -34,14 +35,16 @@ DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "doming
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
-PESTANAS = [("Inicio", "inicio"), ("Controles", "ajustes"), ("Micrófono y llamada", "auriculares"),
+PESTANAS = [("Inicio", "inicio"), ("Controles", "deslizadores"), ("Micrófono y llamada", "auriculares"),
             ("Notificaciones", "notificacion"), ("Widgets", "widgets"), ("Recordatorios", "calendario"),
-            ("Portapapeles", "portapapeles"), ("Bandeja", "carpeta")]
+            ("Portapapeles", "portapapeles"), ("Bandeja", "carpeta"), ("Configuración", "ajustes")]
 ALTOS = [config.ALTO_INICIO, config.ALTO_CONTROLES, config.ALTO_MICROFONO, config.ALTO_NOTIFICACIONES,
-         config.ALTO_WIDGETS, config.ALTO_RECORDATORIOS, config.ALTO_PORTAPAPELES, config.ALTO_BANDEJA]
+         config.ALTO_WIDGETS, config.ALTO_RECORDATORIOS, config.ALTO_PORTAPAPELES, config.ALTO_BANDEJA,
+         config.ALTO_AJUSTES]
 PESTANA_WIDGETS = 4
 PESTANA_BANDEJA = 7
-ANCHO_ESTADO = 110   # hueco reservado para la hora y la batería de la cabecera
+PESTANA_AJUSTES = 8   # el engranaje, separado de las demás por una barra
+ANCHO_ESTADO = 104   # hueco reservado para la hora y la batería de la cabecera
 
 
 def fecha_larga(d: datetime) -> str:
@@ -203,7 +206,7 @@ class TarjetaContenido(QWidget):
         # hueco del mismo ancho que la hora, para que las pestañas queden en el centro exacto.
         cab = QHBoxLayout()
         cab.setSpacing(0)
-        self.pestanas = BarraPestanas(PESTANAS)
+        self.pestanas = BarraPestanas(PESTANAS, separador_antes=PESTANA_AJUSTES)
         self.mini = EstadoMini()
         self.mini.setFixedWidth(ANCHO_ESTADO)
         # A la izquierda: botón de captura de pantalla (solo en Inicio)
@@ -232,10 +235,11 @@ class TarjetaContenido(QWidget):
         self.recordatorios = PaginaRecordatorios()
         self.portapapeles = PaginaPortapapeles()
         self.bandeja = PaginaBandeja()
+        self.ajustes = PaginaAjustes()
         self.aviso = PaginaAviso()
+        # El orden debe coincidir con PESTANAS (el aviso va siempre al final)
         for pagina in (self.inicio, self.controles, self.microfono, self.notificaciones, self.widgets,
-                       self.recordatorios,
-                       self.portapapeles, self.bandeja, self.aviso):
+                       self.recordatorios, self.portapapeles, self.bandeja, self.ajustes, self.aviso):
             self._pila.addWidget(pagina)
         raiz.addLayout(self._pila, 1)
         self.musica = self.inicio.musica  # atajo para conectar los controles

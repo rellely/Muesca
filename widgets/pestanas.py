@@ -2,23 +2,25 @@
 Barra de pestañas solo con iconos; la activa va sobre una pastilla clara.
 El nombre de cada una aparece como ayuda emergente al pasar el ratón.
 """
-from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QWidget
 
 from widgets import fuentes
 from widgets.iconos import pintar_glifo
 
-ANCHO = 34        # ancho de cada pestaña
+ANCHO = 31        # ancho de cada pestaña
 SEPARACION = 2
+HUECO_BARRA = 11  # espacio para la barra vertical que separa el engranaje
 
 
 class BarraPestanas(QWidget):
     cambiada = Signal(int)
 
-    def __init__(self, pestanas: list[tuple[str, str]], parent=None):
+    def __init__(self, pestanas: list[tuple[str, str]], separador_antes: int | None = None, parent=None):
         super().__init__(parent)
         self._pestanas = pestanas  # [(texto, glifo)]
+        self._separador = separador_antes  # índice ante el que se dibuja una barra vertical
         self._actual = 0
         self._encima = -1
         self.setFixedHeight(28)
@@ -30,7 +32,8 @@ class BarraPestanas(QWidget):
 
     def _recalcular(self) -> None:
         self._anchos = [ANCHO] * len(self._pestanas)
-        self.setFixedWidth(round(sum(self._anchos) + SEPARACION * (len(self._pestanas) - 1)))
+        extra = HUECO_BARRA if self._separador is not None else 0
+        self.setFixedWidth(round(sum(self._anchos) + SEPARACION * (len(self._pestanas) - 1) + extra))
 
     @property
     def actual(self) -> int:
@@ -45,7 +48,9 @@ class BarraPestanas(QWidget):
 
     def _rects(self):
         x = 0.0
-        for w in self._anchos:
+        for i, w in enumerate(self._anchos):
+            if i == self._separador:
+                x += HUECO_BARRA
             yield QRectF(x, 0, w, self.height())
             x += w + SEPARACION
 
@@ -72,7 +77,12 @@ class BarraPestanas(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setFont(self._fuente)
-        for i, (r, (texto, glifo)) in enumerate(zip(self._rects(), self._pestanas)):
+        rects = list(self._rects())
+        if self._separador is not None and 0 < self._separador < len(rects):
+            x = rects[self._separador].left() - HUECO_BARRA / 2 - SEPARACION / 2
+            p.setPen(QColor(255, 255, 255, 50))
+            p.drawLine(QPointF(x, 7), QPointF(x, self.height() - 7))
+        for i, (r, (texto, glifo)) in enumerate(zip(rects, self._pestanas)):
             activa = i == self._actual
             if activa or i == self._encima:
                 p.setPen(Qt.PenStyle.NoPen)

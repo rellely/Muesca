@@ -1,0 +1,261 @@
+"""
+Menú de configuración (engranaje de la cabecera).
+
+    ┌──────────┬──────────────────────────────┐
+    │ Estilo   │ Color                        │
+    │          │ [▢][▢][▢]                    │
+    │          │ [▢][▢][▢]                    │
+    │          │ Letra                        │
+    │          │ Grosor  [Normal | Gruesa]    │
+    └──────────┴──────────────────────────────┘
+
+A la izquierda, las secciones; a la derecha, sus opciones. De momento solo
+hay "Estilo"; se añadirán más secciones en las próximas fases.
+"""
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QStackedLayout,
+                               QVBoxLayout, QWidget)
+
+import config
+from notch.forma import construir_forma
+from services import ajustes, reinicio
+from widgets import estilos, fuentes
+from widgets.boton_texto import BotonTexto
+from widgets.dibujo import texto
+from widgets.iconos import pintar_glifo
+from widgets.interruptor import Selector
+from widgets.separador import Separador
+
+SECCIONES = [("estilo", "Estilo", "paleta")]
+
+
+class _Seccion(QWidget):
+    """Elemento de la columna izquierda."""
+    pulsado = Signal(str)
+
+    def __init__(self, clave: str, nombre: str, glifo: str, parent=None):
+        super().__init__(parent)
+        self.clave, self.nombre, self.glifo = clave, nombre, glifo
+        self.activa = False
+        self.setFixedHeight(34)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.pulsado.emit(self.clave)
+
+    def enterEvent(self, e):
+        self.update()
+
+    def leaveEvent(self, e):
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect())
+        if self.activa or self.underMouse():
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, 30 if self.activa else 14))
+            p.drawRoundedRect(r, 10, 10)
+        color = QColor(255, 255, 255, 255 if self.activa else 160)
+        pintar_glifo(p, QRectF(8, 0, 20, r.height()), self.glifo, color, 13)
+        texto(p, QRectF(34, 0, r.width() - 38, r.height()), self.nombre, 12.5,
+              QFont.Weight.DemiBold if self.activa else QFont.Weight.Medium, color)
+        p.end()
+
+
+class OpcionFondo(QWidget):
+    """Muestra de un fondo: mini notch sobre un 'escritorio', con su nombre debajo."""
+    elegido = Signal(str)
+
+    def __init__(self, clave: str, nombre: str, color, parent=None):
+        super().__init__(parent)
+        self.clave, self.nombre, self.color = clave, nombre, color
+        self.elegida = False
+        self.setMinimumSize(60, 70)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.elegido.emit(self.clave)
+
+    def enterEvent(self, e):
+        self.update()
+
+    def leaveEvent(self, e):
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect())
+        caja = QRectF(1, 1, r.width() - 2, r.height() - 20)
+        marco = QPainterPath()
+        marco.addRoundedRect(caja, 10, 10)
+        # "Escritorio" de fondo
+        g = QLinearGradient(caja.topLeft(), caja.bottomRight())
+        g.setColorAt(0, QColor("#5a7bd8"))
+        g.setColorAt(1, QColor("#e9a7c2"))
+        p.fillPath(marco, g)
+        # Mini notch con este fondo
+        ancho = caja.width() * 0.62
+        cuerpo = QRectF(caja.center().x() - ancho / 2, caja.top(), ancho, caja.height() * 0.5)
+        p.save()
+        p.setClipPath(marco)
+        forma = construir_forma(cuerpo.translated(0, -caja.top()), 10, 5).translated(0, caja.top())
+        if self.color is None:  # cristal: tono claro y translúcido
+            p.fillPath(forma, QColor(255, 255, 255, 70))
+            p.fillPath(forma, QColor(12, 12, 14, 110))
+        else:
+            p.fillPath(forma, QColor(*self.color))
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.drawPath(forma)
+        p.restore()
+        # Borde: blanco si está elegida
+        if self.elegida:
+            p.setPen(QPen(QColor(255, 255, 255), 2))
+        else:
+            p.setPen(QPen(QColor(255, 255, 255, 60 if self.underMouse() else 25), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(marco)
+        if self.elegida:
+            c = QRectF(caja.right() - 20, caja.bottom() - 20, 16, 16)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255))
+            p.drawEllipse(c)
+            pintar_glifo(p, c, "check", QColor(0, 0, 0), 9)
+        texto(p, QRectF(0, caja.bottom() + 2, r.width(), 17), self.nombre, 11.5,
+              QFont.Weight.DemiBold if self.elegida else QFont.Weight.Medium,
+              config.TEXTO if self.elegida else config.TEXTO_SECUNDARIO, alin=Qt.AlignmentFlag.AlignCenter)
+        p.end()
+
+
+def _titulo(cadena: str) -> QLabel:
+    lbl = QLabel(cadena)
+    lbl.setFont(fuentes.fuente(15, QFont.Weight.DemiBold))
+    lbl.setStyleSheet("color: white; background: transparent;")
+    return lbl
+
+
+def _etiqueta(cadena: str) -> QLabel:
+    lbl = QLabel(cadena)
+    lbl.setFont(fuentes.fuente(12.5, QFont.Weight.Medium))
+    lbl.setStyleSheet("color: rgba(255,255,255,170); background: transparent;")
+    lbl.setFixedWidth(64)
+    return lbl
+
+
+class SeccionEstilo(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        srv = ajustes.servicio()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 6, 4)
+        lay.setSpacing(8)
+
+        lay.addWidget(_titulo("Color"))
+        rejilla = QGridLayout()
+        rejilla.setSpacing(10)
+        self.opciones: list[OpcionFondo] = []
+        for i, (clave, nombre, color) in enumerate(ajustes.FONDOS):
+            op = OpcionFondo(clave, nombre, color)
+            op.elegido.connect(lambda c: ajustes.servicio().poner("fondo", c))
+            rejilla.addWidget(op, i // 3, i % 3)
+            self.opciones.append(op)
+        lay.addLayout(rejilla)
+        nota = QLabel("Cristal desenfoca lo que hay detrás; con él, el notch no sale en capturas de pantalla.")
+        nota.setWordWrap(True)
+        nota.setFont(fuentes.fuente(11))
+        nota.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
+        lay.addWidget(nota)
+
+        lay.addSpacing(4)
+        lay.addWidget(_titulo("Letra"))
+        fila = QHBoxLayout()
+        fila.addWidget(_etiqueta("Grosor"))
+        self.grosor = Selector([("normal", "Normal"), ("gruesa", "Gruesa")])
+        self.grosor.elegido.connect(lambda c: ajustes.servicio().poner("letra_gruesa", c == "gruesa"))
+        fila.addWidget(self.grosor, 1)
+        lay.addLayout(fila)
+        fila = QHBoxLayout()
+        fila.addWidget(_etiqueta("Dibujo"))
+        self.motor = Selector([("freetype", "Suave"), ("windows", "Windows")])
+        self.motor.setToolTip("Suave: como en las capturas de prueba · Windows: más fina, ajustada a los píxeles")
+        self.motor.elegido.connect(lambda c: ajustes.servicio().poner("motor_letras", c))
+        fila.addWidget(self.motor, 1)
+        lay.addLayout(fila)
+
+        self.aviso = QWidget()
+        col = QVBoxLayout(self.aviso)
+        col.setContentsMargins(0, 2, 0, 0)
+        col.setSpacing(6)
+        nota = QLabel("Los cambios de letra se aplican al reiniciar.")
+        nota.setWordWrap(True)
+        nota.setFont(fuentes.fuente(11.5))
+        nota.setStyleSheet("color: rgba(255,159,10,230); background: transparent;")
+        reiniciar = BotonTexto("Reiniciar Muesca", "repetir", destacado=True, alto=28)
+        reiniciar.clicked.connect(reinicio.reiniciar)
+        col.addWidget(nota)
+        fila = QHBoxLayout()
+        fila.addWidget(reiniciar)
+        fila.addStretch(1)
+        col.addLayout(fila)
+        lay.addWidget(self.aviso)
+        lay.addStretch(1)
+
+        srv.cambiado.connect(self._refrescar)
+        self._refrescar()
+
+    def _refrescar(self, *_):
+        srv = ajustes.servicio()
+        for op in self.opciones:
+            op.elegida = op.clave == srv.get("fondo")
+            op.update()
+        self.grosor.set_actual("gruesa" if srv.get("letra_gruesa") else "normal")
+        self.motor.set_actual(srv.get("motor_letras"))
+        self.aviso.setVisible(srv.reinicio_pendiente())
+
+
+class PaginaAjustes(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+
+        nav = QVBoxLayout()
+        nav.setSpacing(4)
+        self._secciones: dict[str, _Seccion] = {}
+        for clave, nombre, glifo in SECCIONES:
+            s = _Seccion(clave, nombre, glifo)
+            s.setFixedWidth(118)
+            s.pulsado.connect(self.mostrar)
+            nav.addWidget(s)
+            self._secciones[clave] = s
+        nav.addStretch(1)
+        lay.addLayout(nav)
+        lay.addWidget(Separador(vertical=True))
+
+        self._pila = QStackedLayout()
+        self._paginas: dict[str, QWidget] = {}
+        for clave, contenido in (("estilo", SeccionEstilo()),):
+            zona = QScrollArea()
+            zona.setWidgetResizable(True)
+            zona.setStyleSheet(estilos.DESPLAZABLE)
+            zona.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            zona.setWidget(contenido)
+            self._pila.addWidget(zona)
+            self._paginas[clave] = zona
+        contenedor = QWidget()
+        contenedor.setLayout(self._pila)
+        lay.addWidget(contenedor, 1)
+        self.mostrar("estilo")
+
+    def mostrar(self, clave: str) -> None:
+        for c, s in self._secciones.items():
+            s.activa = c == clave
+            s.update()
+        self._pila.setCurrentWidget(self._paginas[clave])

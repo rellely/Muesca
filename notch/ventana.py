@@ -29,7 +29,7 @@ import config
 from notch.forma import construir_contorno, construir_forma
 from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
 from notch.tarjeta import PESTANA_BANDEJA, TarjetaContenido
-from services import (bandeja, captura, concentracion, cristal, microfono, modo_noche, notificaciones,
+from services import (ajustes, bandeja, captura, concentracion, cristal, microfono, modo_noche, notificaciones,
                       portapapeles, recordatorios, sonido, temporizador, win32)
 from services.recordatorios import REPETICIONES
 from services.temporizador import formato as formato_tiempo
@@ -112,9 +112,8 @@ class VentanaNotch(QWidget):
         self._fondo_rect = QRectF()              # dónde va, en coordenadas de la ventana
         self._hilo_cristal = None
         if self.es_cristal:
-            self._hilo_cristal = cristal.HiloCristal(self)
-            self._hilo_cristal.listo.connect(self._al_recibir_fondo)
-            QGuiApplication.instance().aboutToQuit.connect(self._hilo_cristal.detener)
+            self._crear_hilo_cristal()
+        ajustes.servicio().cambiado.connect(self._al_cambiar_ajuste)
 
         # Reaccionar a cambios de monitor principal, resolución o DPI
         app = QGuiApplication.instance()
@@ -293,6 +292,33 @@ class VentanaNotch(QWidget):
         pix = QPixmap.fromImage(img)
         pix.setDevicePixelRatio(dpr)
         self._fondo, self._fondo_rect = pix, zona
+        self.update()
+
+    def _crear_hilo_cristal(self) -> None:
+        self._hilo_cristal = cristal.HiloCristal(self)
+        self._hilo_cristal.listo.connect(self._al_recibir_fondo)
+        QGuiApplication.instance().aboutToQuit.connect(self._hilo_cristal.detener)
+
+    def _al_cambiar_ajuste(self, clave: str) -> None:
+        """Cambiar el fondo en el momento (color, o pasar a/desde el cristal)."""
+        if clave != "fondo":
+            return
+        quiere_cristal = config.MODO_FONDO == "auto"
+        if quiere_cristal and not self.es_cristal:
+            self._modo_fondo = cristal.preparar(self._hwnd)
+            if self.es_cristal:
+                self._crear_hilo_cristal()
+                self._actualizar_zona_cristal()
+                self._ajustar_fps_cristal()
+        elif not quiere_cristal and self.es_cristal:
+            if self._hilo_cristal is not None:
+                self._hilo_cristal.detener()
+                self._hilo_cristal.deleteLater()
+                self._hilo_cristal = None
+            cristal.quitar(self._hwnd)
+            self._modo_fondo = "solido"
+            self._fondo = None
+        log.info("Fondo cambiado a %s (%s)", ajustes.servicio().get("fondo"), self._modo_fondo)
         self.update()
 
     def _ajustar_fps_cristal(self) -> None:

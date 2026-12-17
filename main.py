@@ -58,6 +58,8 @@ def main() -> int:
 
     _configurar_registro()
     _registrar_fallos_graves()
+    from services import ajustes
+    ajustes.aplicar_a_config()  # lo elegido en el menú de configuración manda sobre config.py
     if sys.platform == "win32" and config.MOTOR_LETRAS == "freetype" and "QT_QPA_PLATFORM" not in os.environ:
         # Mismo motor de letras que en Linux (opción del complemento de Windows de Qt)
         os.environ["QT_QPA_PLATFORM"] = "windows:fontengine=freetype"
@@ -71,6 +73,8 @@ def main() -> int:
     if not bloqueo.tryLock(100):
         logging.info("Ya hay una instancia en marcha")
         return 0
+    from services import reinicio
+    reinicio.registrar_bloqueo(bloqueo)
 
     fuentes.inicializar()
     from notch.ventana import VentanaNotch  # tras inicializar las fuentes

@@ -62,6 +62,14 @@ def preparar(hwnd: int) -> str:
     return "solido"
 
 
+def quitar(hwnd: int) -> None:
+    """Deshacer preparar(): la ventana vuelve a salir en capturas y grabaciones."""
+    if win32.ES_WINDOWS:
+        user32 = ctypes.WinDLL("user32")
+        user32.SetWindowDisplayAffinity.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        user32.SetWindowDisplayAffinity(ctypes.c_void_p(hwnd), 0)  # WDA_NONE
+
+
 def desenfocar(img: QImage) -> QImage:
     """Desenfoque aproximado: reducir mucho y ampliar en pasos con filtrado bilineal."""
     w, h = img.width(), img.height()
