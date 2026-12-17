@@ -190,3 +190,72 @@ def fijar_identidad() -> None:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Muesca.Notch")
         except (OSError, AttributeError):
             pass
+
+
+# ---------------------------------------------------------------------------- desinstalar
+def carpeta_borrable() -> Path | None:
+    """Carpeta del programa que se puede borrar al desinstalar, o None si no es seguro.
+    Solo si es claramente la de Muesca (tiene Muesca.exe, o Muesca.pyw + main.py),
+    no es una carpeta del sistema ni del usuario (Descargas, Escritorio...) y no es
+    una copia de desarrollo (con .git)."""
+    carpeta = Path(ubicacion()).resolve()
+    if EMPAQUETADO:
+        propia = (carpeta / "Muesca.exe").exists()
+    else:
+        propia = (carpeta / "Muesca.pyw").exists() and (carpeta / "main.py").exists()
+    casa = Path.home().resolve()
+    prohibidas = {casa, casa / "Downloads", casa / "Desktop", casa / "Documents", casa / "Descargas",
+                  casa / "Escritorio", casa / "Documentos", Path(carpeta.anchor)}
+    for variable in ("USERPROFILE", "PROGRAMFILES", "PROGRAMFILES(X86)", "WINDIR", "APPDATA", "LOCALAPPDATA"):
+        if os.environ.get(variable):
+            prohibidas.add(Path(os.environ[variable]).resolve())
+    if not propia or carpeta in prohibidas or len(carpeta.parts) < 3 or (carpeta / ".git").exists():
+        return None
+    return carpeta
+
+
+def desinstalar() -> Path | None:
+    """Quitar Muesca de Windows: arranque, accesos directos y barra de tareas (ya),
+    y dejar en marcha un pequeño .cmd que, cuando Muesca se haya cerrado, borra su
+    carpeta y sus datos (%LOCALAPPDATA%\\Muesca). Hay que cerrar Muesca justo después.
+    Devuelve la carpeta del programa que se borrará (None si no se borra)."""
+    if not ES_WINDOWS:
+        return None
+    import winreg
+    poner_arranque(False)
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _APROBADOS, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, NOMBRE)
+    except OSError:
+        pass
+    for carpeta in (carpeta_menu_inicio(), carpeta_escritorio()):
+        (carpeta / (NOMBRE + ".lnk")).unlink(missing_ok=True)
+    from taskbar import shell
+    shell.restaurar_windows()   # por si la barra de Muesca estaba activa (quita también RunOnce)
+    shell.quitar_runonce()
+
+    datos = Path(os.environ.get("LOCALAPPDATA", "")) / NOMBRE
+    programa = carpeta_borrable()
+    a_borrar = [str(p) for p in (programa, datos) if p is not None and p.name]
+    pid = os.getpid()
+    lineas = ["@echo off", "chcp 65001 >nul",
+              "rem Desinstalar Muesca: esperar a que se cierre y borrar sus carpetas",
+              ":espera",
+              f'tasklist /fi "PID eq {pid}" | find "{pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto espera)',
+              "ping -n 3 127.0.0.1 >nul"]
+    for i, ruta in enumerate(a_borrar):
+        # Reintentar unos segundos: el vigilante de la barra tarda hasta 1 s en cerrarse
+        lineas += [f"set /a n{i}=0", f":borrar{i}", f'rmdir /s /q "{ruta}" 2>nul',
+                   f'if exist "{ruta}" if %n{i}% lss 15 (set /a n{i}+=1 & ping -n 2 127.0.0.1 >nul & goto borrar{i})']
+    lineas.append('del "%~f0"')
+    guion = Path(os.environ.get("TEMP", str(Path.home()))) / "desinstalar_muesca.cmd"
+    guion.write_bytes("\r\n".join(lineas).encode("utf-8") + b"\r\n")
+    # (ping como pausa: "timeout" no funciona sin una consola a la vista)
+    for extra in (0x01000000, 0):  # CREATE_BREAKAWAY_FROM_JOB si se puede: que siga al cerrarse Muesca
+        try:
+            subprocess.Popen(["cmd", "/c", str(guion)], creationflags=SIN_VENTANA | extra, close_fds=True)
+            break
+        except OSError:
+            continue
+    log.info("Desinstalando Muesca: se borrarán %s", a_borrar)
+    return programa

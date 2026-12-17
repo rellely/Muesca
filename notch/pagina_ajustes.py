@@ -472,8 +472,62 @@ class SeccionSistema(QWidget):
         self._estado.setFont(fuentes.fuente(11))
         self._estado.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
         lay.addWidget(self._estado)
+
+        # Desinstalar (con confirmación en dos pasos)
+        lay.addSpacing(6)
+        lay.addWidget(_titulo("Desinstalar"))
+        fila = QHBoxLayout()
+        self._desinstalar = BotonTexto("Desinstalar Muesca", "borrar", alto=28)
+        self._desinstalar.clicked.connect(self._pedir_confirmacion)
+        fila.addWidget(self._desinstalar)
+        fila.addStretch(1)
+        lay.addLayout(fila)
+        self._confirmar = QWidget()
+        col = QVBoxLayout(self._confirmar)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(6)
+        self._aviso_desinstalar = QLabel()
+        self._aviso_desinstalar.setWordWrap(True)
+        self._aviso_desinstalar.setFont(fuentes.fuente(11))
+        self._aviso_desinstalar.setStyleSheet("color: rgba(255,159,10,230); background: transparent;")
+        col.addWidget(self._aviso_desinstalar)
+        botones = QHBoxLayout()
+        si = BotonTexto("Sí, desinstalar", "borrar", destacado=True, alto=28)
+        si.clicked.connect(self._desinstalar_ya)
+        no = BotonTexto("Cancelar", alto=28)
+        no.clicked.connect(lambda: (self._confirmar.hide(), self._desinstalar.show()))
+        botones.addWidget(si)
+        botones.addWidget(no)
+        botones.addStretch(1)
+        col.addLayout(botones)
+        self._confirmar.hide()
+        lay.addWidget(self._confirmar)
         lay.addStretch(1)
         ajustes.servicio().cambiado.connect(self._refrescar)
+
+    def _pedir_confirmacion(self) -> None:
+        carpeta = self._sistema.carpeta_borrable()
+        texto = "Se quitará del inicio de Windows y de los accesos directos, y se borrarán tus datos"
+        texto += f" y la carpeta {carpeta}." if carpeta is not None else \
+            ". La carpeta del programa bórrala tú después."
+        self._aviso_desinstalar.setText(texto + " ¿Seguro?")
+        self._desinstalar.hide()
+        self._confirmar.show()
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QScrollArea
+        zona = self.parent()
+        while zona is not None and not isinstance(zona, QScrollArea):
+            zona = zona.parent()
+        if zona is not None:  # bajar hasta los botones de confirmar
+            QTimer.singleShot(0, lambda: zona.ensureWidgetVisible(self._confirmar, 0, 8))
+
+    def _desinstalar_ya(self) -> None:
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication
+        from taskbar.gestor import gestor
+        gestor().desactivar()            # devolver la barra de Windows antes de nada
+        self._sistema.desinstalar()      # quita arranque y accesos; borra carpetas al cerrarse
+        QTimer.singleShot(300, QApplication.instance().quit)
 
     def _refrescar(self, clave: str) -> None:
         if clave == "arrancar_con_windows":
