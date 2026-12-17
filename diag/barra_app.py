@@ -109,7 +109,7 @@ def espiar():
                                                        "|", " < ".join(f"{x.name}:{x.lineno}" for x in tb.extract_stack()[-6:-1]), flush=True))
 paso(4400, espiar)
 paso(4500, lambda: raton(100, 100))
-paso(5000, lambda: estado_barra("ventana normal"))
+paso(5000, lambda: (estado_barra("ventana normal"), foto("activa", True)))
 paso(5200, lambda: (u32.ShowWindow(bloc_h(), 3), activar_bloc()))   # SW_MAXIMIZE
 for k, ms in enumerate((5260, 5330, 5400, 5470, 5540, 5610)):
     paso(ms, lambda k=k: (foto(f"esc{k}", True), print(f"HIJO: esc{k} oculta={g.barra._oculta:.2f} opac={g.barra.windowOpacity():.2f}", flush=True)))

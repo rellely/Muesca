@@ -10,7 +10,8 @@ from services.audio import altavoces
 from widgets.dibujo import texto
 from widgets.iconos import pintar_bateria, pintar_glifo
 
-LADO = 44          # botones de la barra
+LADO = 44          # ancho de los botones de la barra
+ALTO = 38          # alto: cabe en la barra con el mismo hueco arriba y abajo
 ICONO = 26
 _proveedor: QFileIconProvider | None = None
 _iconos: dict[str, QImage] = {}
@@ -82,7 +83,7 @@ class _Boton(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(LADO, LADO)
+        self.setFixedSize(LADO, ALTO)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._apretado = False
 
@@ -104,8 +105,12 @@ class _Boton(QWidget):
     def leaveEvent(self, e):
         self.update()
 
+    cuadrado = True  # resaltado cuadrado y centrado (mismo hueco arriba, abajo y a los lados)
+
     def _fondo(self, p: QPainter, activo: bool = False) -> None:
         r = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        if self.cuadrado and r.width() > r.height():
+            r = QRectF(r.center().x() - r.height() / 2, r.top(), r.height(), r.height())
         alfa = 46 if self._apretado else 34 if activo else 22 if self.underMouse() else 0
         if alfa:
             p.setPen(Qt.PenStyle.NoPen)
@@ -156,7 +161,7 @@ class BotonApp(_Boton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         self._fondo(p, self.activa)
-        caja = QRectF((LADO - ICONO) / 2, (LADO - ICONO) / 2 - 2, ICONO, ICONO)
+        caja = QRectF((LADO - ICONO) / 2, (ALTO - ICONO) / 2, ICONO, ICONO)
         img = icono_de(self.ruta_icono, round(ICONO * self.devicePixelRatioF() * 1.5))
         if img is not None:
             p.drawImage(caja, img)
@@ -170,7 +175,7 @@ class BotonApp(_Boton):
             ancho = 6
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(255, 255, 255, 140))
-            p.drawRoundedRect(QRectF((LADO - ancho) / 2, LADO - 5, ancho, 3), 1.5, 1.5)
+            p.drawRoundedRect(QRectF((LADO - ancho) / 2, ALTO - 4.5, ancho, 2.5), 1.25, 1.25)
         p.end()
 
 
@@ -195,16 +200,16 @@ class Bandeja(_Boton):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(76, LADO)
+        self.setFixedSize(76, ALTO)
         self.setMouseTracking(True)
         self.red, self.volumen, self.mudo, self.bateria = "wifi", None, False, None
         self._zona_raton = ""
         self.refrescar()
 
     def _zonas(self) -> dict[str, QRectF]:
-        z = {"red": QRectF(4, 4, 34, LADO - 8), "volumen": QRectF(38, 4, 30, LADO - 8)}
+        z = {"red": QRectF(4, 2, 34, ALTO - 4), "volumen": QRectF(38, 2, 30, ALTO - 4)}
         if self.bateria is not None:
-            z["bateria"] = QRectF(68, 4, self.width() - 72, LADO - 8)
+            z["bateria"] = QRectF(68, 2, self.width() - 72, ALTO - 4)
         return z
 
     def _zona_en(self, punto) -> str:
@@ -259,10 +264,10 @@ class Bandeja(_Boton):
         x = 12.0
         for nombre in iconos:
             color = blanco if nombre != "sin_red" else QColor(255, 255, 255, 110)
-            pintar_glifo(p, QRectF(x, 0, 22, LADO), "wifi" if nombre == "sin_red" else nombre, color, 14)
+            pintar_glifo(p, QRectF(x, 0, 22, ALTO), "wifi" if nombre == "sin_red" else nombre, color, 14)
             x += 28
         if self.bateria is not None:
-            pintar_bateria(p, QRectF(x + 2, LADO / 2 - 5.5, 24, 11), round(self.bateria.percent),
+            pintar_bateria(p, QRectF(x + 2, ALTO / 2 - 5.5, 24, 11), round(self.bateria.percent),
                            bool(self.bateria.power_plugged))
         p.end()
 
@@ -272,7 +277,8 @@ class BotonOcultos(_Boton):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(30, LADO)
+        self.setFixedSize(30, ALTO)
+        self.cuadrado = False
         self.setToolTip("Mostrar iconos ocultos")
         self.estaba_abierto = False
 
