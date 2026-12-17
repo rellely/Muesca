@@ -1,53 +1,45 @@
-"""Diagnóstico fase 10: arranque con Windows, accesos directos y arranque real con la orden de inicio."""
-import os, subprocess, sys, tempfile, time, winreg
+"""Diagnóstico: 'Abrir Muesca.cmd' en un Windows sin Python propio (instala Python y abre Muesca)."""
+import os, subprocess, sys, time
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, RAIZ)
-os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-import logging
-logging.basicConfig(level=logging.INFO, format="LOG %(name)s: %(message)s", stream=sys.stdout)
-from services import integracion as i
-from taskbar import propiedades
+local = os.environ["LOCALAPPDATA"]
+propio = os.path.join(local, "Programs", "Python", "Python312", "pythonw.exe")
+registro = os.path.join(local, "Muesca", "registro.log")
+print("Python propio antes:", os.path.exists(propio))
 
-def run_valor():
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, i._RUN) as k:
-            return winreg.QueryValueEx(k, "Muesca")[0]
-    except OSError:
-        return None
+def esperar_muesca(tag, limite=600):
+    t0 = time.time()
+    while time.time() - t0 < limite:
+        if os.path.exists(registro) and "Arrancando" in open(registro, encoding="utf-8", errors="replace").read():
+            print(f"[{tag}] Muesca arrancó en {time.time() - t0:.0f} s", flush=True)
+            return True
+        time.sleep(3)
+    print(f"[{tag}] Muesca NO arrancó", flush=True)
+    return False
 
-print("pythonw:", i.pythonw(), os.path.exists(i.pythonw()))
-print("orden:", i.orden_inicio())
-i.poner_arranque(True)
-print("[1] Run:", run_valor(), "activado:", i.arranque_activado(), "apagado_en_windows:", i.apagado_en_windows())
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER, i._APROBADOS) as k:   # como si lo apagaras en Configuración de Windows
-    winreg.SetValueEx(k, "Muesca", 0, winreg.REG_BINARY, b"\x03" + b"\x00" * 11)
-print("[2] apagado en Windows -> activado:", i.arranque_activado(), "apagado_en_windows:", i.apagado_en_windows())
-i.poner_arranque(True)
-print("[3] encendido de nuevo -> activado:", i.arranque_activado())
-i.poner_arranque(False)
-print("[4] apagado -> Run:", run_valor(), "activado:", i.arranque_activado())
-
-i.poner_al_dia(True)
-time.sleep(12)
-lnk = i.carpeta_menu_inicio() / "Muesca.lnk"
-print("[5] poner_al_dia -> Run:", run_valor() == i.orden_inicio(), "acceso menu Inicio:", lnk.exists())
-if lnk.exists():
-    print("    acceso:", propiedades.datos_lnk(str(lnk)))
-print("[6] escritorio:", i.acceso_escritorio(), (i.carpeta_escritorio() / "Muesca.lnk").exists())
-
-print("=== Arranque real con la orden de inicio de sesión ===", flush=True)
+entorno = dict(os.environ, MUESCA_FORZAR_INSTALAR="1")  # como si no hubiera ningún Python
 t0 = time.time()
-subprocess.Popen(i.orden_inicio())
-registro = os.path.join(os.environ["LOCALAPPDATA"], "Muesca", "registro.log")
-while time.time() - t0 < 420:
-    if os.path.exists(registro) and "Arrancando" in open(registro, encoding="utf-8", errors="replace").read():
-        break
-    time.sleep(3)
-print(f"[7] Muesca arrancó: {os.path.exists(registro)} en {time.time() - t0:.0f} s", flush=True)
-time.sleep(10)
-if os.path.exists(registro):
-    print("".join(open(registro, encoding="utf-8", errors="replace").readlines()[:25]))
+r = subprocess.run(["cmd", "/c", os.path.join(RAIZ, "Abrir Muesca.cmd")], env=entorno, capture_output=True,
+                   text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=900)
+print(f"[1] .cmd terminó con {r.returncode} en {time.time() - t0:.0f} s")
+print(r.stdout[-1500:], r.stderr[-1500:])
+print("Python propio después:", os.path.exists(propio))
+ok = esperar_muesca("1")
 inst = os.path.join(RAIZ, "instalacion.log")
-if not os.path.exists(registro) and os.path.exists(inst):
-    print(open(inst, encoding="utf-8", errors="replace").read()[-2000:])
+if not ok and os.path.exists(inst):
+    print(open(inst, encoding="utf-8", errors="replace").read()[-3000:])
+if os.path.exists(registro):
+    print("".join(open(registro, encoding="utf-8", errors="replace").readlines()[:6]))
+# Segunda vez: ya no instala nada (y como Muesca ya está abierta, no abre otra)
+t0 = time.time()
+r = subprocess.run(["cmd", "/c", os.path.join(RAIZ, "Abrir Muesca.cmd")], capture_output=True, text=True,
+                   encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=120)
+print(f"[2] segunda vez: código {r.returncode} en {time.time() - t0:.1f} s, salida: {r.stdout.strip()[:200]!r}")
+import winreg  # noqa: E402
+try:
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
+        print("[3] arranque con Windows:", winreg.QueryValueEx(k, "Muesca")[0])
+except OSError:
+    print("[3] arranque con Windows: NO")
+lnk = os.path.join(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs", "Muesca.lnk")
+print("[4] acceso menú Inicio:", os.path.exists(lnk))

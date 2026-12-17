@@ -1,0 +1,2 @@
+# Los .cmd necesitan finales de línea de Windows (CRLF): no tocarlos
+*.cmd -text
