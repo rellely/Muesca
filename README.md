@@ -41,7 +41,7 @@ pestañas:
 
 | Pestaña | Contenido |
 |---|---|
-| **Inicio** | Reloj y fecha, o la música que suena (Spotify, navegador...): carátula, controles y barra de progreso arrastrable. Botón **Captura**: copia toda la pantalla al portapapeles. |
+| **Inicio** | Reloj y fecha, o la música que suena (Spotify, navegador...): carátula, controles y barra de progreso ondulada (se mueve mientras suena) y arrastrable. Con el notch cerrado, la carátula sale en pequeño junto a la nota musical. Botón **Captura**: copia toda la pantalla al portapapeles. |
 | **Controles** | Volumen y brillo (deslizadores verticales), Wi-Fi, Bluetooth, modo noche, enfoque, silenciar y modo de energía. |
 | **Micrófono y llamada** | Silenciar (también con **Ctrl+Alt+M** desde cualquier app), contador de llamada con la app que lo usa (Discord, Teams...), nivel de sonido de salida y de micrófono en directo, probar dispositivos y revisar la cámara. |
 | **Notificaciones** | Historial de las notificaciones de Windows (además salen un momento en el notch). |
