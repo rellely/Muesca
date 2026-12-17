@@ -399,8 +399,6 @@ class VentanaNotch(QWidget):
 
     # ------------------------------------------------------------------ datos
     def _actualizar_hora(self, forzar: bool = False) -> None:
-        if hasattr(self, "_mic_silenciado") and microfono.servicio().en_uso:
-            self._actualizar_indicadores_fase5()  # el contador de llamada avanza cada segundo
         ahora = datetime.now()
         hora = ahora.strftime("%H:%M")
         if forzar or hora != self._estado.hora:
@@ -507,11 +505,9 @@ class VentanaNotch(QWidget):
     def _actualizar_indicadores_fase5(self) -> None:
         m = microfono.servicio()
         silenciado = bool(m.silenciado)
-        contador = formato_tiempo(m.duracion()) if m.en_uso else ""
+        # En la pastilla solo el icono (sin contador): el contador está en la pestaña Micrófono
         self._estado.textos.pop("llamada", None)
         self._estado.textos.pop("mic_off", None)
-        if m.en_uso:
-            self._estado.textos["mic_off" if silenciado else "llamada"] = contador
         cambios = {"mic_off": silenciado, "llamada": m.en_uso and not silenciado,
                    "concentracion": concentracion.servicio().activo}
         for nombre, activo in cambios.items():
