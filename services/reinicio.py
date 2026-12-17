@@ -16,6 +16,9 @@ def registrar_bloqueo(bloqueo) -> None:
 def reiniciar() -> None:
     if _bloqueo is not None:
         _bloqueo.unlock()  # si no, la nueva copia vería otra "en marcha" y se cerraría
-    argumentos = [os.path.abspath(sys.argv[0])] + sys.argv[1:]
+    if getattr(sys, "frozen", False):  # Muesca.exe: se vuelve a abrir el propio .exe
+        argumentos = sys.argv[1:]
+    else:
+        argumentos = [os.path.abspath(sys.argv[0])] + sys.argv[1:]
     QProcess.startDetached(sys.executable, argumentos, os.getcwd())
     QApplication.instance().quit()

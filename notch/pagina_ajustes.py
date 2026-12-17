@@ -485,7 +485,7 @@ class SeccionSistema(QWidget):
         ok = self._sistema.acceso_escritorio()
         if ok:
             from services import almacen
-            almacen.guardar("acceso_escritorio", str(self._sistema.RAIZ))
+            almacen.guardar("acceso_escritorio", self._sistema.ubicacion())
         self._estado.setText("Acceso directo creado en el escritorio." if ok else
                              "No se pudo crear el acceso directo (mira registro.log).")
 

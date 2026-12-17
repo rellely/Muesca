@@ -1,11 +1,15 @@
-# Compila Muesca.exe en Windows con PyInstaller en cada push.
-# Descarga: pestaña Actions -> última ejecución -> "Muesca-windows".
+# Compila Muesca.exe en Windows con PyInstaller en cada push y lo publica:
+#   main      -> Releases, versión "ultima"  (enlace fijo de descarga)
+#   claude/** -> Releases, versión "prueba"  (preversión, para probar antes de main)
 name: Compilar .exe
 
 on:
   push:
     branches: ["main", "claude/**"]
   workflow_dispatch:
+
+permissions:
+  contents: write   # para publicar el .zip en Releases
 
 jobs:
   compilar:
@@ -24,25 +28,65 @@ jobs:
           pip install -r requirements.txt pyinstaller
 
       - name: Compilar con PyInstaller
-        # --onedir (carpeta) arranca más rápido y da menos falsos positivos
-        # de antivirus que --onefile.
-        run: pyinstaller --noconfirm --windowed --onedir --name Muesca main.py
+        # --onedir (carpeta) arranca más rápido y da menos falsos positivos de
+        # antivirus que --onefile. Las fuentes y el icono van dentro (assets).
+        run: >
+          pyinstaller --noconfirm --windowed --onedir --name Muesca
+          --icon assets/muesca.ico --add-data "assets;assets"
+          --hidden-import restaurar_barra --hidden-import taskbar.vigilante
+          main.py
 
-      - name: Prueba de arranque (10 s sin cerrarse)
+      - name: Añadir el script de emergencia de la barra
+        shell: pwsh
+        run: |
+          Set-Content -Path "dist\Muesca\Restaurar barra de Windows.cmd" -Encoding ascii -Value @(
+            '@echo off',
+            'rem Si la barra de tareas de Windows no vuelve, doble clic aqui.',
+            '"%~dp0Muesca.exe" --emergencia-barra',
+            'echo La barra de tareas de Windows deberia verse de nuevo.',
+            'pause')
+
+      - name: Prueba de arranque (15 s sin cerrarse) y de la integración con Windows
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "dist\Muesca\Muesca.exe" -PassThru
-          Start-Sleep -Seconds 10
+          Start-Sleep -Seconds 15
           if ($p.HasExited) {
             Write-Host "La app se cerró con código $($p.ExitCode)"
             Get-Content "$env:LOCALAPPDATA\Muesca\registro.log" -ErrorAction SilentlyContinue
             exit 1
           }
+          Get-Content "$env:LOCALAPPDATA\Muesca\registro.log" -ErrorAction SilentlyContinue | Select-Object -First 30
+          $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name Muesca -ErrorAction SilentlyContinue).Muesca
+          Write-Host "Arranque con Windows: $run"
+          $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Muesca.lnk"
+          Write-Host "Acceso menú Inicio: $(Test-Path $lnk)"
+          if (-not $run -or -not (Test-Path $lnk)) { Write-Host "Falta el arranque o el acceso"; exit 1 }
           Stop-Process -Id $p.Id -Force
-          Get-Content "$env:LOCALAPPDATA\Muesca\registro.log" -ErrorAction SilentlyContinue
+          $r = Start-Process -FilePath "dist\Muesca\Muesca.exe" -ArgumentList "--restaurar-barra" -PassThru -Wait
+          Write-Host "--restaurar-barra terminó con $($r.ExitCode)"
+
+      - name: Empaquetar en .zip
+        shell: pwsh
+        run: Compress-Archive -Path "dist\Muesca" -DestinationPath "Muesca-windows.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: Muesca-windows
           path: dist/Muesca
           retention-days: 30
+
+      - name: Publicar en Releases
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            ETIQUETA=ultima; TITULO="Muesca (última versión)"; EXTRA=""
+          else
+            ETIQUETA=prueba; TITULO="Muesca (versión de prueba)"; EXTRA="--prerelease"
+          fi
+          gh release delete "$ETIQUETA" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$ETIQUETA" Muesca-windows.zip --target "$GITHUB_SHA" --title "$TITULO" $EXTRA \
+            --notes "Descomprime el .zip y abre **Muesca.exe**. Compilado de ${GITHUB_SHA::7} (${GITHUB_REF_NAME})."

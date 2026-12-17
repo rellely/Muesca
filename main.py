@@ -121,8 +121,12 @@ if __name__ == "__main__":
         from taskbar import vigilante
         vigilante.main(sys.argv[2:])
         sys.exit(0)
-    if len(sys.argv) > 1 and sys.argv[1] == "--restaurar-barra":
+    if len(sys.argv) > 1 and sys.argv[1] == "--restaurar-barra":   # al iniciar sesión (RunOnce)
         import restaurar_barra
         restaurar_barra.al_iniciar_sesion()
+        sys.exit(0)
+    if len(sys.argv) > 1 and sys.argv[1] == "--emergencia-barra":  # "Restaurar barra de Windows.cmd"
+        import restaurar_barra
+        restaurar_barra.main()
         sys.exit(0)
     sys.exit(main())

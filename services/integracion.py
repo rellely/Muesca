@@ -1,5 +1,6 @@
 """
-Integración con Windows (fase 10), sin .exe:
+Integración con Windows (fase 10). Funciona igual con Muesca.exe (empaquetado
+con PyInstaller) que con el código fuente:
 
 - Arranque con Windows: un valor "Muesca" en
   HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run que abre el lanzador
@@ -28,6 +29,12 @@ NOMBRE = "Muesca"
 _RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _APROBADOS = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 SIN_VENTANA = 0x08000000
+EMPAQUETADO = bool(getattr(sys, "frozen", False))  # ¿es Muesca.exe?
+
+
+def ubicacion() -> str:
+    """Carpeta desde la que se ejecuta Muesca (la del .exe, o la del proyecto)."""
+    return str(Path(sys.executable).parent if EMPAQUETADO else RAIZ)
 
 
 def pythonw() -> str:
@@ -38,6 +45,8 @@ def pythonw() -> str:
 
 
 def orden_inicio() -> str:
+    if EMPAQUETADO:
+        return f'"{sys.executable}"'
     return f'"{pythonw()}" "{LANZADOR}"'
 
 
@@ -117,9 +126,13 @@ def crear_acceso(carpeta: Path) -> bool:
     def ps(texto) -> str:
         return "'" + str(texto).replace("'", "''") + "'"
 
+    if EMPAQUETADO:  # el .exe lleva el icono dentro
+        destino, argumentos, icono = sys.executable, "", sys.executable + ",0"
+    else:
+        destino, argumentos, icono = pythonw(), f'"{LANZADOR}"', str(ICONO) + ",0"
     guion = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut({ps(carpeta / (NOMBRE + '.lnk'))});"
-             f"$s.TargetPath={ps(pythonw())};$s.Arguments={ps(chr(34) + str(LANZADOR) + chr(34))};"
-             f"$s.WorkingDirectory={ps(RAIZ)};$s.IconLocation={ps(str(ICONO) + ',0')};"
+             f"$s.TargetPath={ps(destino)};$s.Arguments={ps(argumentos)};"
+             f"$s.WorkingDirectory={ps(ubicacion())};$s.IconLocation={ps(icono)};"
              f"$s.Description={ps('Notch y barra de tareas')};$s.Save()")
     try:
         carpeta.mkdir(parents=True, exist_ok=True)
@@ -153,7 +166,7 @@ def poner_al_dia(arrancar_con_windows: bool) -> None:
             elif not arrancar_con_windows and _orden_guardada():
                 poner_arranque(False)
             from services import almacen
-            ruta = str(RAIZ)
+            ruta = ubicacion()
             acceso = carpeta_menu_inicio() / (NOMBRE + ".lnk")
             if almacen.cargar("acceso_menu_inicio", "") != ruta or not acceso.exists():
                 if crear_acceso(carpeta_menu_inicio()):
