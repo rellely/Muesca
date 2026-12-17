@@ -1,68 +1,67 @@
-"""Diagnóstico fase 6: barra de tareas (ocultar/restaurar la de Windows, AppBar, vigilante, emergencia)."""
-import ctypes, os, subprocess, sys, tempfile, time
-from ctypes import wintypes
+"""Experimento: abrir el menú de iconos ocultos de Windows con su barra oculta (UI Automation)."""
+import base64, ctypes, os, sys, tempfile, time
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
-os.environ["PYTHONIOENCODING"] = "utf-8"
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-from taskbar import shell
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+app = QApplication(sys.argv)
+pm = QPixmap(32, 32); pm.fill(QColor("#ff3b30"))
+icono = QSystemTrayIcon(QIcon(pm)); icono.setToolTip("Prueba Muesca"); icono.show()
+from taskbar import shell, uia
 u32 = ctypes.windll.user32
 
-def estado(tag):
-    tray = u32.FindWindowW("Shell_TrayWnd", None)
-    r = wintypes.RECT(); u32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)  # SPI_GETWORKAREA
-    print(f"[{tag}] tray_visible={bool(u32.IsWindowVisible(tray))} autoocultar={shell.estado_autoocultar()} "
-          f"area=({r.left},{r.top},{r.right},{r.bottom}) estado_json={shell.archivo_estado().exists()}", flush=True)
+def esperar(s):
+    fin = time.time() + s
+    while time.time() < fin:
+        app.processEvents(); time.sleep(0.03)
 
-def hijo(ms, espera_listo=True):
-    p = subprocess.Popen([sys.executable, os.path.join(RAIZ, "diag", "barra_app.py"), str(ms),
-                          "-platform", "windows:fontengine=freetype"],
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-    lineas = []
-    if espera_listo:
-        for linea in p.stdout:
-            lineas.append(linea)
-            print(linea[:300].rstrip() if not linea.startswith("PNG") else linea.rstrip(), flush=True)
-            if "HIJO: listo" in linea:
-                break
-    return p
+def foto(tag):
+    img = app.primaryScreen().grabWindow(0).toImage()
+    ba = QByteArray(); buf = QBuffer(ba); buf.open(QIODevice.WriteOnly); img.save(buf, "PNG")
+    print(f"PNG {tag} " + base64.b64encode(bytes(ba)).decode(), flush=True)
 
-def volcar(p):
-    try:
-        out, _ = p.communicate(timeout=15)
-        for l in out.splitlines():
-            print(l[:300] if not l.startswith("PNG") else l, flush=True)
-    except subprocess.TimeoutExpired:
-        print("hijo no terminó", flush=True)
+def ventanas_visibles():
+    out = []
+    PROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def cb(h, _):
+        if u32.IsWindowVisible(h):
+            b = ctypes.create_unicode_buffer(256); u32.GetClassNameW(h, b, 256)
+            t = ctypes.create_unicode_buffer(256); u32.GetWindowTextW(h, t, 256)
+            out.append((b.value, t.value))
+        return True
+    u32.EnumWindows(PROC(cb), 0)
+    return out
 
-estado("antes")
-notepad = subprocess.Popen(["notepad.exe"])
-time.sleep(2)
+esperar(3)
+tray = u32.FindWindowW("Shell_TrayWnd", None)
+els = uia.elementos(tray)
+for e in els:
+    print("UIA", e, flush=True)
 
-print("=== 1) activar y matar el proceso (TerminateProcess) ===", flush=True)
-p = hijo(60000)
-estado("con barra Muesca")
-p.kill(); p.wait()
-print("hijo matado; esperando al vigilante...", flush=True)
-time.sleep(4)
-estado("tras matar (vigilante)")
+def chevron(lista):
+    for e in lista:
+        t = (e.id + " " + e.nombre).lower()
+        if "hidden" in t or "ocult" in t or "overflow" in t or e.id == "SystemTrayIcon":
+            return e
 
-print("=== 2) salida normal ===", flush=True)
-p = hijo(9000)
-estado("con barra Muesca 2")
-volcar(p)
-time.sleep(1)
-estado("tras salida normal")
-
-print("=== 3) restaurar_barra.py con Muesca en marcha ===", flush=True)
-p = hijo(60000)
-r = subprocess.run([sys.executable, os.path.join(RAIZ, "restaurar_barra.py")], capture_output=True, text=True,
-                   stdin=subprocess.DEVNULL, timeout=60)
-print("restaurar_barra:", r.returncode, r.stdout[-500:], r.stderr[-500:], flush=True)
-time.sleep(3)
-estado("tras restaurar_barra")
-p.kill(); p.wait(); volcar(p)
-time.sleep(2)
-estado("final")
-notepad.kill()
+for modo in ("visible", "oculta"):
+    if modo == "oculta":
+        shell.ocultar_windows(); esperar(1)
+    els = uia.elementos(tray)
+    c = chevron(els)
+    print(f"[{modo}] chevron:", c, flush=True)
+    antes = set(ventanas_visibles())
+    if c:
+        print(f"[{modo}] invocar:", c.invocar(), flush=True)
+    esperar(2)
+    nuevas = set(ventanas_visibles()) - antes
+    print(f"[{modo}] ventanas nuevas:", nuevas, flush=True)
+    foto(modo)
+    uia.soltar_todos(els)
+    u32.keybd_event(0x1B, 0, 0, 0); u32.keybd_event(0x1B, 0, 2, 0)  # Esc
+    esperar(1)
+shell.restaurar_windows()
+icono.hide()
