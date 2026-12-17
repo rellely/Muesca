@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDateTimeEdit, QGraphics
 
 import config
 from notch.forma import construir_contorno, construir_forma_general
+from notch import pastilla as pastilla_mod
 from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
 from notch.tarjeta import PESTANA_BANDEJA, TarjetaContenido
 from services import (ajustes, bandeja, captura, concentracion, cristal, microfono, modo_noche,
@@ -71,6 +72,7 @@ class VentanaNotch(QWidget):
         self._menu_abierto = False
         self._ultima_region = None
         self._estado = EstadoPastilla()
+        self._clave_caratula = None
         self._ancho_pastilla = ancho_necesario(self._estado)
 
         ancho = round(config.TARJETA_ANCHO * _HOLGURA + 2 * config.OREJA + 8)
@@ -546,6 +548,24 @@ class VentanaNotch(QWidget):
 
     def _al_cambiar_musica(self, estado) -> None:
         self.tarjeta.set_musica(estado)
+        # Miniatura de la carátula para la pastilla (se prepara una vez por canción)
+        clave = (estado.clave, estado.caratula is not None) if estado is not None else None
+        if clave != self._clave_caratula:
+            self._clave_caratula = clave
+            miniatura = None
+            if estado is not None and estado.caratula:
+                img = QImage.fromData(estado.caratula)
+                if not img.isNull():
+                    lado = min(img.width(), img.height())
+                    img = img.copy((img.width() - lado) // 2, (img.height() - lado) // 2, lado, lado)
+                    fis = round(pastilla_mod.CARATULA * self.devicePixelRatioF() * 2)
+                    miniatura = img.scaled(fis, fis, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                           Qt.TransformationMode.SmoothTransformation)
+            hay_cambio = (miniatura is None) != (self._estado.caratula is None)
+            self._estado.caratula = miniatura
+            if hay_cambio:
+                self._ajustar_ancho_pastilla()  # hacer sitio (o quitarlo) con animación
+            self.update()
         sonando = estado is not None and estado.reproduciendo
         if sonando != ("musica" in self._estado.indicadores):
             self.set_indicador("musica", sonando)

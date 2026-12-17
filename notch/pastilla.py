@@ -5,7 +5,7 @@ activos y batería a la derecha. Se pinta directamente con QPainter.
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QFont, QFontMetricsF, QPainter
+from PySide6.QtGui import QFont, QFontMetricsF, QImage, QPainter, QPainterPath
 
 import config
 from services.bateria import EstadoBateria
@@ -25,6 +25,7 @@ INDICADORES = {
 ICONO = 16          # lado del hueco de cada indicador
 HUECO = 8           # separación entre elementos
 BATERIA_W, BATERIA_H = 22, 11
+CARATULA = 20       # lado de la miniatura de la canción
 
 
 @dataclass
@@ -33,6 +34,7 @@ class EstadoPastilla:
     bateria: EstadoBateria | None = None
     indicadores: set[str] = field(default_factory=set)
     textos: dict[str, str] = field(default_factory=dict)  # p. ej. {"temporizador": "4:59"}
+    caratula: QImage | None = None  # miniatura de la canción (junto a la nota musical)
 
 
 def _fuente_hora() -> QFont:
@@ -56,9 +58,15 @@ def _ancho_texto(estado: EstadoPastilla, nombre: str) -> float:
     return QFontMetricsF(_fuente_bateria()).horizontalAdvance(modelo) + 4
 
 
+def _con_caratula(estado: EstadoPastilla) -> bool:
+    return "musica" in estado.indicadores and estado.caratula is not None and not estado.caratula.isNull()
+
+
 def _ancho_derecha(estado: EstadoPastilla) -> float:
     activos = [n for n in INDICADORES if n in estado.indicadores]
     ancho = len(activos) * (ICONO + HUECO) + sum(_ancho_texto(estado, n) for n in activos)
+    if _con_caratula(estado):
+        ancho += CARATULA + HUECO
     if estado.bateria is not None:
         ancho += BATERIA_W + 5 + QFontMetricsF(_fuente_bateria()).horizontalAdvance(
             _texto_bateria(estado.bateria))
@@ -117,4 +125,15 @@ def pintar_pastilla(p: QPainter, cuerpo: QRectF, estado: EstadoPastilla, opacida
             pintar_glifo(p, QRectF(x - ICONO, cy - ICONO / 2, ICONO, ICONO), nombre,
                          qcolor(INDICADORES[nombre]), 14)
             x -= ICONO + HUECO
+            if nombre == "musica" and _con_caratula(estado):
+                # Carátula de la canción a la izquierda de la nota
+                caja = QRectF(x - CARATULA, cy - CARATULA / 2, CARATULA, CARATULA)
+                forma = QPainterPath()
+                forma.addRoundedRect(caja, 5, 5)
+                p.save()
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                p.setClipPath(forma)
+                p.drawImage(caja, estado.caratula)
+                p.restore()
+                x -= CARATULA + HUECO
     p.restore()
