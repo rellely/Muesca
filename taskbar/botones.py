@@ -178,14 +178,45 @@ def _red() -> str:
 
 
 class Bandeja(_Boton):
-    """Red, volumen y batería. Clic: controles del notch. Rueda: volumen."""
+    """Red, volumen y batería, cada uno con su zona de clic:
+    red → menú de redes de Windows, volumen → menú de sonido de Windows,
+    batería → controles del notch. Rueda: volumen."""
     rueda = Signal(int)
+    zona_pulsada = Signal(str)  # "red", "volumen" o "bateria"
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(76, LADO)
+        self.setMouseTracking(True)
         self.red, self.volumen, self.mudo, self.bateria = "wifi", None, False, None
+        self._zona_raton = ""
         self.refrescar()
+
+    def _zonas(self) -> dict[str, QRectF]:
+        z = {"red": QRectF(4, 4, 34, LADO - 8), "volumen": QRectF(38, 4, 30, LADO - 8)}
+        if self.bateria is not None:
+            z["bateria"] = QRectF(68, 4, self.width() - 72, LADO - 8)
+        return z
+
+    def _zona_en(self, punto) -> str:
+        return next((n for n, r in self._zonas().items() if r.contains(punto)), "")
+
+    def mouseMoveEvent(self, e):
+        zona = self._zona_en(e.position())
+        if zona != self._zona_raton:
+            self._zona_raton = zona
+            self.update()
+
+    def leaveEvent(self, e):
+        self._zona_raton = ""
+        super().leaveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        self._apretado = False
+        self.update()
+        zona = self._zona_en(e.position())
+        if e.button() == Qt.MouseButton.LeftButton and zona:
+            self.zona_pulsada.emit(zona)
 
     def refrescar(self) -> None:
         self.red = _red()
@@ -208,7 +239,11 @@ class Bandeja(_Boton):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        self._fondo(p)
+        zona = self._zonas().get(self._zona_raton)
+        if zona is not None and self.underMouse():  # resaltar solo el icono bajo el ratón
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, 46 if self._apretado else 22))
+            p.drawRoundedRect(zona, 9, 9)
         blanco = QColor(255, 255, 255, 230)
         iconos = [("wifi" if self.red == "wifi" else "ethernet" if self.red == "ethernet" else "sin_red"),
                   "silencio" if self.mudo else "volumen"]

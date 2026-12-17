@@ -9,7 +9,8 @@ Ventana de la barra de tareas de Muesca (abajo, mismo estilo que el notch).
   siguiente ventana si tiene varias). Botón central: abre otra ventana.
   Clic derecho: lista de ventanas y cerrar.
 - Después: flecha "^" (menú de Windows con los iconos ocultos de la bandeja)
-  y bandeja (red, volumen, batería).
+  y bandeja: red y volumen abren los menús reales de Windows; batería, los
+  controles del notch.
 - La ventana ocupa todo el ancho (para reservar el hueco abajo), pero lo que
   se ve es una pastilla centrada del ancho justo de su contenido; fuera de
   ella los clics pasan a lo de detrás. Cambia de ancho con una animación.
@@ -17,6 +18,7 @@ Ventana de la barra de tareas de Muesca (abajo, mismo estilo que el notch).
 import ctypes
 import logging
 import os
+import sys
 from ctypes import wintypes
 
 from PySide6.QtCore import QEasingCurve, QPoint, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
@@ -60,6 +62,30 @@ def _tecla(*vks: int) -> None:
         u.keybd_event(vk, 0, 2, 0)
 
 
+def _version_windows() -> int:
+    return sys.getwindowsversion().build if sys.platform == "win32" else 0
+
+
+def abrir_menu_redes() -> None:
+    """Menú real de Windows con las redes Wi-Fi disponibles."""
+    try:
+        os.startfile("ms-availablenetworks:")  # noqa: S606
+    except OSError:
+        log.exception("No se pudo abrir el menú de redes")
+
+
+def abrir_menu_sonido() -> None:
+    """Menú real de sonido de Windows (salida de audio y mezclador de volumen).
+    Windows 11 22H2 o posterior: Win+Ctrl+V. Antes: el menú de volumen clásico."""
+    if _version_windows() >= 22621:
+        _tecla(0x5B, 0x11, 0x56)
+    else:
+        import subprocess
+        u = ctypes.WinDLL("user32")
+        x, y = u.GetSystemMetrics(0) - 20, u.GetSystemMetrics(1) - 60  # abajo a la derecha
+        subprocess.Popen(["sndvol.exe", "-f", str((y << 16) | x)], creationflags=0x08000000)  # sin consola
+
+
 class VentanaBarra(QWidget):
     abrir_controles = Signal()
 
@@ -93,7 +119,7 @@ class VentanaBarra(QWidget):
         self.ocultos.pulsado.connect(self._abrir_ocultos)
         lay.addWidget(self.ocultos)
         self.bandeja = Bandeja()
-        self.bandeja.pulsado.connect(self.abrir_controles)
+        self.bandeja.zona_pulsada.connect(self._clic_bandeja)
         self.bandeja.rueda.connect(self._rueda_volumen)
         lay.addWidget(self.bandeja)
         lay.addStretch(1)
@@ -326,6 +352,14 @@ class VentanaBarra(QWidget):
         menu.exec(boton.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 6)))
 
     # ---------------------------------------------------------------- bandeja
+    def _clic_bandeja(self, zona: str) -> None:
+        if zona == "red":
+            abrir_menu_redes()
+        elif zona == "volumen":
+            abrir_menu_sonido()
+        else:
+            self.abrir_controles.emit()
+
     def _abrir_ocultos(self) -> None:
         """Menú de iconos ocultos de Windows, centrado encima de la flecha."""
         dpr = self.devicePixelRatioF()

@@ -32,7 +32,7 @@ def informe():
         ba = QByteArray(); buf = QBuffer(ba); buf.open(QIODevice.WriteOnly); cerca.save(buf, "PNG")
         print("PNG barra_cerca " + base64.b64encode(bytes(ba)).decode(), flush=True)
 
-import ctypes, subprocess
+import ctypes
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import QSystemTrayIcon
 from PySide6.QtCore import QPoint
@@ -54,24 +54,29 @@ def clic_flecha():
     u32.SetCursorPos(round(c.x() * dpr), round(c.y() * dpr))
     u32.mouse_event(2, 0, 0, 0, 0); u32.mouse_event(4, 0, 0, 0, 0)
 
-from taskbar import ocultos
 pasos = []
 def paso(ms, f):
     pasos.append((ms, f))
-notas = {}
+
+def clic_zona(zona):
+    b = g.barra.bandeja
+    r = b._zonas()[zona]
+    c = b.mapToGlobal(r.center().toPoint())
+    dpr = b.devicePixelRatioF()
+    u32.SetCursorPos(round(c.x() * dpr), round(c.y() * dpr))
+    u32.mouse_event(2, 0, 0, 0, 0); u32.mouse_event(4, 0, 0, 0, 0)
+
+def esc():
+    u32.keybd_event(0x1B, 0, 0, 0); u32.keybd_event(0x1B, 0, 2, 0)
+
 paso(4000, informe)
-paso(4500, lambda: print("HIJO: ancho pastilla", g.barra._ancho, "pastilla", g.barra._pastilla.geometry().getRect(), flush=True))
-paso(5000, lambda: notas.setdefault("p", subprocess.Popen(["mspaint.exe"])))
-paso(7500, lambda: (print("HIJO: ancho con paint", g.barra._ancho, flush=True), foto("con_paint", True)))
-paso(8000, lambda: notas["p"].kill())
-paso(10000, lambda: (print("HIJO: ancho sin paint", g.barra._ancho, flush=True), foto("sin_paint", True)))
-paso(10500, clic_flecha)
-paso(11800, lambda: (print("HIJO: menu ocultos abierto", bool(ocultos.menu_abierto()), flush=True), foto("ocultos", True)))
-paso(12300, clic_flecha)
-paso(13300, lambda: print("HIJO: menu ocultos tras 2o clic", bool(ocultos.menu_abierto()), flush=True))
-paso(13600, clic_flecha)
-paso(14600, lambda: print("HIJO: menu ocultos tras 3er clic", bool(ocultos.menu_abierto()), flush=True))
-paso(14800, lambda: print("HIJO: listo", flush=True))
+paso(5000, lambda: clic_zona("red"))
+paso(7500, lambda: foto("clic_red"))
+paso(7700, esc)
+paso(9000, lambda: clic_zona("volumen"))
+paso(11500, lambda: foto("clic_volumen"))
+paso(11700, esc)
+paso(12500, lambda: print("HIJO: listo", flush=True))
 for ms, f in pasos:
     QTimer.singleShot(ms, f)
 
