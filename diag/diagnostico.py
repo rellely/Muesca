@@ -1,83 +1,71 @@
-"""Experimento: abrir el menú de iconos ocultos de Windows con su barra oculta (UI Automation)."""
-import base64, ctypes, os, sys, tempfile, time
+"""Diagnóstico fase 6: barra de tareas (restauración en todos los casos, flecha, ancho)."""
+import ctypes, os, subprocess, sys, tempfile, time
+from ctypes import wintypes
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
+os.environ["PYTHONIOENCODING"] = "utf-8"
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice
-from PySide6.QtGui import QColor, QIcon, QPixmap
-from PySide6.QtWidgets import QApplication, QSystemTrayIcon
-app = QApplication(sys.argv)
-pm = QPixmap(32, 32); pm.fill(QColor("#ff3b30"))
-icono = QSystemTrayIcon(QIcon(pm)); icono.setToolTip("Prueba Muesca"); icono.show()
-from taskbar import shell, uia
+from taskbar import shell
 u32 = ctypes.windll.user32
 
-def esperar(s):
-    fin = time.time() + s
-    while time.time() < fin:
-        app.processEvents(); time.sleep(0.03)
+def estado(tag):
+    tray = u32.FindWindowW("Shell_TrayWnd", None)
+    r = wintypes.RECT(); u32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)
+    print(f"[{tag}] tray_visible={bool(u32.IsWindowVisible(tray))} autoocultar={shell.estado_autoocultar()} "
+          f"area=({r.left},{r.top},{r.right},{r.bottom}) estado_json={shell.archivo_estado().exists()} "
+          f"runonce={shell.hay_runonce()}", flush=True)
 
-def foto(tag):
-    img = app.primaryScreen().grabWindow(0).toImage()
-    ba = QByteArray(); buf = QBuffer(ba); buf.open(QIODevice.WriteOnly); img.save(buf, "PNG")
-    print(f"PNG {tag} " + base64.b64encode(bytes(ba)).decode(), flush=True)
+def hijo(ms, hasta="HIJO: listo"):
+    p = subprocess.Popen([sys.executable, os.path.join(RAIZ, "diag", "barra_app.py"), str(ms),
+                          "-platform", "windows:fontengine=freetype"],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    for linea in p.stdout:
+        print(linea[:400].rstrip() if not linea.startswith("PNG") else linea.rstrip(), flush=True)
+        if hasta in linea:
+            break
+    return p
 
-def ventanas_visibles():
-    out = []
-    PROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
-    def cb(h, _):
-        if u32.IsWindowVisible(h):
-            b = ctypes.create_unicode_buffer(256); u32.GetClassNameW(h, b, 256)
-            t = ctypes.create_unicode_buffer(256); u32.GetWindowTextW(h, t, 256)
-            out.append((b.value, t.value))
-        return True
-    u32.EnumWindows(PROC(cb), 0)
-    return out
+def pids_vigilante():
+    out = subprocess.run(["wmic", "process", "where", "name like 'python%'", "get", "processid,commandline"],
+                         capture_output=True, text=True).stdout
+    return [int(l.split()[-1]) for l in out.splitlines() if "vigilante.py" in l and l.split()[-1].isdigit()]
 
-esperar(3)
-tray = u32.FindWindowW("Shell_TrayWnd", None)
-els = uia.elementos(tray)
-for e in els:
-    print("UIA", e, flush=True)
+def vigilantes_ps():
+    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                          "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*vigilante.py*' } | "
+                          "Select-Object -ExpandProperty ProcessId"], capture_output=True, text=True).stdout
+    return [int(x) for x in out.split() if x.isdigit()]
 
-def chevron(lista):
-    for e in lista:
-        t = (e.id + " " + e.nombre).lower()
-        if "hidden" in t or "ocult" in t or "overflow" in t or e.id == "SystemTrayIcon":
-            return e
+estado("antes")
+print("=== 1) barra: ancho, flecha de iconos ocultos ===", flush=True)
+p = hijo(60000)
+estado("con barra")
+vs = vigilantes_ps(); print("vigilantes:", vs, flush=True)
 
-def overflow():
-    return u32.FindWindowW("TopLevelWindowForOverflowXamlIsland", None)
+print("=== 2) matar el vigilante: Muesca lanza otro ===", flush=True)
+for v in vs:
+    subprocess.run(["taskkill", "/f", "/pid", str(v)], capture_output=True)
+time.sleep(3)
+vs2 = vigilantes_ps(); print("vigilantes tras matarlo:", vs2, flush=True)
 
-def rect(h):
-    from ctypes import wintypes
-    r = wintypes.RECT(); u32.GetWindowRect(h, ctypes.byref(r)); return (r.left, r.top, r.right, r.bottom)
+print("=== 3) matar Muesca Y el vigilante a la vez (como un apagón) ===", flush=True)
+subprocess.run(["taskkill", "/f", "/pid", str(p.pid)], capture_output=True)
+for v in vs2:
+    subprocess.run(["taskkill", "/f", "/pid", str(v)], capture_output=True)
+time.sleep(2)
+estado("todo muerto (sin restaurar aún)")
+r = subprocess.run([sys.executable, os.path.join(RAIZ, "restaurar_barra.py"), "--inicio"], capture_output=True, text=True)
+print("restaurar_barra --inicio:", r.returncode, r.stdout[-300:], r.stderr[-300:], flush=True)
+estado("tras RunOnce (--inicio)")
 
-# A) elemento guardado con la barra visible, invocado con la barra oculta
-guardados = uia.elementos(tray)
-c = chevron(guardados)
-shell.ocultar_windows(); esperar(1)
-print("[A] invocar guardado:", c.invocar() if c else None, flush=True)
-esperar(1.5)
-h = overflow(); print("[A] overflow visible:", bool(h and u32.IsWindowVisible(h)), rect(h) if h else None, flush=True)
-foto("A")
-u32.keybd_event(0x1B, 0, 0, 0); u32.keybd_event(0x1B, 0, 2, 0); esperar(1)
+print("=== 4) --inicio con Muesca en marcha: no debe tocar nada ===", flush=True)
+p = hijo(60000, "HIJO: ancho pastilla")
+estado("con barra 2")
+subprocess.run([sys.executable, os.path.join(RAIZ, "restaurar_barra.py"), "--inicio"], capture_output=True, text=True)
+estado("tras --inicio con Muesca viva")
 
-# B) mostrar la barra un instante, invocar, ocultar
-t0 = time.time()
-u32.ShowWindow(tray, 4)  # SW_SHOWNOACTIVATE
-els = uia.elementos(tray); c = chevron(els)
-print("[B] chevron:", c, "invocar:", c.invocar() if c else None, flush=True)
-u32.ShowWindow(tray, 0)
-print("[B] tiempo visible ms:", round((time.time() - t0) * 1000), flush=True)
-esperar(1.5)
-h = overflow(); print("[B] overflow visible:", bool(h and u32.IsWindowVisible(h)), rect(h) if h else None, flush=True)
-foto("B")
-# C) mover el menú a otra posición
-if h:
-    u32.SetWindowPos(h, 0, 300, 500, 0, 0, 0x0001 | 0x0004 | 0x0010)
-    esperar(0.8); print("[C] tras mover:", rect(h), u32.IsWindowVisible(h), flush=True); foto("C")
-uia.soltar_todos(els); uia.soltar_todos(guardados)
-shell.restaurar_windows()
-icono.hide()
+print("=== 5) cierre normal ===", flush=True)
+p.terminate()  # TerminateProcess en Windows: el vigilante restaura
+time.sleep(4)
+estado("final")

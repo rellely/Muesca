@@ -1,13 +1,11 @@
 """Piezas de la barra de tareas: botón Inicio, botón de app, bandeja y reloj."""
 import os
-from datetime import datetime
 
 import psutil
 from PySide6.QtCore import QFileInfo, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QFileIconProvider, QWidget
 
-import config
 from services.audio import altavoces
 from widgets.dibujo import texto
 from widgets.iconos import pintar_bateria, pintar_glifo
@@ -185,7 +183,7 @@ class Bandeja(_Boton):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(108, LADO)
+        self.setFixedSize(76, LADO)
         self.red, self.volumen, self.mudo, self.bateria = "wifi", None, False, None
         self.refrescar()
 
@@ -197,6 +195,9 @@ class Bandeja(_Boton):
             self.bateria = psutil.sensors_battery()
         except Exception:  # noqa: BLE001
             self.bateria = None
+        ancho = 76 + (32 if self.bateria is not None else 0)  # justo lo que ocupan los iconos
+        if self.width() != ancho:
+            self.setFixedWidth(ancho)
         self.setToolTip(f"Volumen: {'silenciado' if self.mudo else f'{(self.volumen or 0) * 100:.0f} %'}"
                         + (f" · Batería: {self.bateria.percent:.0f} %" if self.bateria else ""))
         self.update()
@@ -222,24 +223,26 @@ class Bandeja(_Boton):
         p.end()
 
 
-class Reloj(_Boton):
-    """Hora y fecha. Clic: centro de notificaciones y calendario de Windows."""
+class BotonOcultos(_Boton):
+    """Flecha "^": abre el menú de Windows con los iconos ocultos de la bandeja."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(86, LADO)
+        self.setFixedSize(30, LADO)
+        self.setToolTip("Mostrar iconos ocultos")
+        self.estaba_abierto = False
+
+    def mousePressEvent(self, e):
+        # Al pulsar fuera, Windows cierra su menú: hay que mirar si estaba abierto ANTES
+        from taskbar import ocultos
+        self.estaba_abierto = bool(ocultos.menu_abierto())
+        super().mousePressEvent(e)
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._fondo(p)
-        ahora = datetime.now()
-        r = QRectF(self.rect()).adjusted(4, 5, -10, -5)
-        derecha = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        texto(p, QRectF(r.left(), r.top(), r.width(), r.height() / 2), ahora.strftime("%H:%M"), 12.5,
-              QFont.Weight.DemiBold, alin=derecha)
-        texto(p, QRectF(r.left(), r.center().y(), r.width(), r.height() / 2), ahora.strftime("%d/%m/%Y"),
-              11, color=config.TEXTO_SECUNDARIO, alin=derecha)
+        pintar_glifo(p, QRectF(self.rect()), "flecha_arriba", QColor(255, 255, 255, 220), 11)
         p.end()
 
 

@@ -40,8 +40,9 @@ def viva(pid: int) -> bool:
         kernel32.CloseHandle(h)
 
 
-def main() -> None:
-    pid, hwnd = int(sys.argv[1]), int(sys.argv[2])
+def main(args: list[str] | None = None) -> None:
+    args = sys.argv[1:] if args is None else args
+    pid, hwnd = int(args[0]), int(args[1])
     logging.basicConfig(filename=str(shell.archivo_estado().with_name("vigilante.log")), level=logging.INFO,
                         format="%(asctime)s %(message)s")
     logging.info("Vigilando Muesca (pid %s)", pid)

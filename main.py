@@ -103,4 +103,13 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Modos auxiliares de la barra de tareas (sobre todo para el .exe empaquetado)
+    if len(sys.argv) > 1 and sys.argv[1] == "--vigilante":
+        from taskbar import vigilante
+        vigilante.main(sys.argv[2:])
+        sys.exit(0)
+    if len(sys.argv) > 1 and sys.argv[1] == "--restaurar-barra":
+        import restaurar_barra
+        restaurar_barra.al_iniciar_sesion()
+        sys.exit(0)
     sys.exit(main())

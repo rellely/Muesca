@@ -8,22 +8,26 @@ Ventana de la barra de tareas de Muesca (abajo, mismo estilo que el notch).
   Clic: activa la app; si ya es la activa, la minimiza (o pasa a su
   siguiente ventana si tiene varias). Botón central: abre otra ventana.
   Clic derecho: lista de ventanas y cerrar.
-- Derecha: bandeja (red, volumen, batería) y reloj.
+- Después: flecha "^" (menú de Windows con los iconos ocultos de la bandeja)
+  y bandeja (red, volumen, batería).
+- La ventana ocupa todo el ancho (para reservar el hueco abajo), pero lo que
+  se ve es una pastilla centrada del ancho justo de su contenido; fuera de
+  ella los clics pasan a lo de detrás. Cambia de ancho con una animación.
 """
 import ctypes
 import logging
 import os
 from ctypes import wintypes
 
-from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPoint, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QAction, QColor, QPainter, QPainterPath, QPen, QPixmap, QImage, QTransform
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QWidget
 
 import config
 from services import cristal, win32
 from services.audio import altavoces
-from taskbar import anclados, shell, ventanas
-from taskbar.botones import Bandeja, BotonApp, BotonInicio, Reloj, nombre_app
+from taskbar import anclados, ocultos, shell, ventanas
+from taskbar.botones import Bandeja, BotonApp, BotonInicio, BotonOcultos, nombre_app
 from widgets import fuentes
 from widgets.iconos import qcolor
 
@@ -31,6 +35,8 @@ log = logging.getLogger(__name__)
 ALTO = 52                    # alto lógico reservado abajo
 MARGEN = 5                   # separación de la barra dibujada respecto a los bordes
 RADIO = 15
+RELLENO = 6                  # espacio entre el borde de la pastilla y los botones
+ANIM_MS = 260
 WM_APPBAR = 0x8000 + 77      # WM_APP + 77: avisos del shell para nuestra AppBar
 ABN_POSCHANGED, ABN_FULLSCREENAPP = 1, 2
 
@@ -67,12 +73,12 @@ class VentanaBarra(QWidget):
         self._hwnd = int(self.winId())
         win32.quitar_adornos_dwm(self._hwnd)
 
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(MARGEN + 8, MARGEN, MARGEN + 8, MARGEN)
+        # Pastilla con el contenido; los extremos elásticos lo mantienen centrado
+        # mientras la pastilla cambia de ancho
+        self._pastilla = QWidget(self)
+        lay = QHBoxLayout(self._pastilla)
+        lay.setContentsMargins(RELLENO, 0, RELLENO, 0)
         lay.setSpacing(2)
-        izquierda = QWidget()
-        izquierda.setFixedWidth(196)  # equilibra la bandeja + reloj para centrar las apps
-        lay.addWidget(izquierda)
         lay.addStretch(1)
         self.inicio = BotonInicio()
         self.inicio.pulsado.connect(lambda: _tecla(0x5B))  # tecla Windows
@@ -80,14 +86,24 @@ class VentanaBarra(QWidget):
         self._apps_lay = QHBoxLayout()
         self._apps_lay.setSpacing(2)
         lay.addLayout(self._apps_lay)
-        lay.addStretch(1)
+        self._separador = QWidget()
+        self._separador.setFixedSize(9, 22)
+        lay.addWidget(self._separador)
+        self.ocultos = BotonOcultos()
+        self.ocultos.pulsado.connect(self._abrir_ocultos)
+        lay.addWidget(self.ocultos)
         self.bandeja = Bandeja()
         self.bandeja.pulsado.connect(self.abrir_controles)
         self.bandeja.rueda.connect(self._rueda_volumen)
         lay.addWidget(self.bandeja)
-        self.reloj = Reloj()
-        self.reloj.pulsado.connect(lambda: _tecla(0x5B, 0x4E))  # Windows+N
-        lay.addWidget(self.reloj)
+        lay.addStretch(1)
+        self._lay = lay
+
+        self._ancho = 0.0               # ancho actual de la pastilla (animado)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(ANIM_MS)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(self._al_ancho)
 
         self._botones: dict[str, BotonApp] = {}
         self._orden: list[str] = []        # orden estable de las apps no ancladas
@@ -133,12 +149,45 @@ class VentanaBarra(QWidget):
         g = pantalla.geometry()
         self.setGeometry(QRect(round(g.x() + (izq - m.left) / dpr), round(g.y() + (arr - m.top) / dpr),
                                round((der - izq) / dpr), round((aba - arr) / dpr)))
-        self._aplicar_region()
+        self._ajustar_pastilla(animar=False)
         self._actualizar_zona()
+
+    # ------------------------------------------------------- ancho de la pastilla
+    def _ancho_deseado(self) -> float:
+        self._lay.activate()
+        return float(min(self.width() - 2 * MARGEN, self._lay.sizeHint().width()))
+
+    def _ajustar_pastilla(self, animar: bool = True) -> None:
+        destino = self._ancho_deseado()
+        if not animar or self._ancho <= 0:
+            self._anim.stop()
+            self._al_ancho(destino)
+            return
+        if abs(destino - (self._anim.endValue() or 0)) < 0.5 and self._anim.state() == QVariantAnimation.State.Running:
+            return
+        if abs(destino - self._ancho) < 0.5:
+            return
+        self._anim.stop()
+        self._anim.setStartValue(self._ancho)
+        self._anim.setEndValue(destino)
+        self._anim.start()
+
+    def _al_ancho(self, valor) -> None:
+        self._ancho = float(valor)
+        r = self._rect_pastilla()
+        # El contenido se coloca ya con su ancho final para que no "baile" al animar
+        final = max(self._ancho, float(self._anim.endValue() or 0) if self._anim.state() == QVariantAnimation.State.Running else self._ancho)
+        self._pastilla.setGeometry(round(r.center().x() - final / 2), round(r.top()), round(final), round(r.height()))
+        self._aplicar_region()
+        self.update()
+
+    def _rect_pastilla(self) -> QRectF:
+        alto = self.height() - 2 * MARGEN
+        return QRectF((self.width() - self._ancho) / 2, MARGEN, self._ancho, alto)
 
     def _forma(self, inflado: float = 0.0) -> QPainterPath:
         camino = QPainterPath()
-        r = QRectF(self.rect()).adjusted(MARGEN - inflado, MARGEN - inflado, -MARGEN + inflado, -MARGEN + inflado)
+        r = self._rect_pastilla().adjusted(-inflado, -inflado, inflado, inflado)
         camino.addRoundedRect(r, RADIO + inflado, RADIO + inflado)
         return camino
 
@@ -232,6 +281,7 @@ class VentanaBarra(QWidget):
         for b in viejos.values():
             b.hide()
             b.deleteLater()
+        QTimer.singleShot(0, self._ajustar_pastilla)  # cuando el layout ya cuente los botones nuevos
 
     def _clic(self, boton: BotonApp) -> None:
         if not boton.ventanas:
@@ -276,6 +326,16 @@ class VentanaBarra(QWidget):
         menu.exec(boton.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 6)))
 
     # ---------------------------------------------------------------- bandeja
+    def _abrir_ocultos(self) -> None:
+        """Menú de iconos ocultos de Windows, centrado encima de la flecha."""
+        dpr = self.devicePixelRatioF()
+        centro = self.ocultos.mapToGlobal(QPoint(self.ocultos.width() // 2, 0))
+        origen = self.screen().geometry().topLeft()
+        arriba = self.mapToGlobal(QPoint(0, MARGEN))
+        x = round(origen.x() + (centro.x() - origen.x()) * dpr)
+        y = round(origen.y() + (arriba.y() - origen.y()) * dpr) - round(8 * dpr)
+        ocultos.abrir(x, y, self.ocultos.estaba_abierto)
+
     def _rueda_volumen(self, paso: int) -> None:
         v = altavoces.volumen()
         if v is not None:
@@ -283,9 +343,11 @@ class VentanaBarra(QWidget):
             self.bandeja.refrescar()
 
     def _cada_segundo(self) -> None:
-        self.reloj.update()
         if self.isVisible():
+            ancho = self.bandeja.width()
             self.bandeja.refrescar()
+            if self.bandeja.width() != ancho:  # apareció/desapareció la batería
+                QTimer.singleShot(0, self._ajustar_pastilla)
         shell.comprobar_oculta()  # por si Explorer ha vuelto a mostrar su barra
 
     # ---------------------------------------------------------------- pintura
@@ -303,4 +365,8 @@ class VentanaBarra(QWidget):
             p.fillPath(forma, qcolor(config.FONDO_SOLIDO))
         p.setPen(QPen(QColor(*config.CONTORNO), 1))
         p.drawPath(self._forma(-0.5))
+        # Rayita entre las apps y la bandeja
+        s = self._separador.geometry().translated(self._pastilla.pos())
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.drawLine(QPoint(s.center().x(), s.top()), QPoint(s.center().x(), s.bottom()))
         p.end()

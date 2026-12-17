@@ -10,6 +10,10 @@ Qué hace:
   2. Muestra la barra de Windows en todos los monitores y le devuelve su
      estado original ("ocultar automáticamente" incluido).
   3. Si aun así no aparece, reinicia el Explorador de Windows (como último recurso).
+
+Con --inicio (lo usa la entrada RunOnce del registro al iniciar sesión) va en
+silencio: espera a que arranque el Explorador y solo restaura si quedó la
+barra oculta de una sesión anterior y Muesca no la está usando ahora.
 Solo usa la biblioteca estándar: funciona aunque no estén instaladas las librerías de Muesca.
 """
 import os
@@ -19,6 +23,18 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from taskbar import shell  # noqa: E402
+
+
+def al_iniciar_sesion() -> None:
+    """Modo --inicio: restaurar lo que quedara de una sesión anterior, sin preguntar."""
+    for _ in range(120):  # el Explorador puede tardar en crear su barra
+        if shell.barras_windows():
+            break
+        time.sleep(0.5)
+    if shell.archivo_estado().exists() and not shell.muesca_sigue_usandola():
+        shell.restaurar_windows()
+    elif not shell.muesca_sigue_usandola():
+        shell.quitar_runonce()
 
 
 def main() -> None:
@@ -51,6 +67,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if "--inicio" in sys.argv:
+        if shell.ES_WINDOWS:
+            al_iniciar_sesion()
+        sys.exit(0)
     main()
     if sys.stdout is not None and sys.stdin is not None and sys.stdin.isatty():
         try:
