@@ -137,8 +137,11 @@ paso(12800, lambda: subprocess.Popen([sys.executable, os.path.join(os.path.dirna
 paso(14600, lambda: estado_barra("pantalla completa"))
 paso(14700, lambda: raton(512, 767))
 paso(15400, lambda: estado_barra("completa + raton abajo"))
-paso(17500, lambda: estado_barra("tras cerrar completa"))
-paso(18000, lambda: print("HIJO: listo", flush=True))
+paso(15600, lambda: tecla(0x5B))
+paso(16600, lambda: estado_barra("completa + tecla Windows (" + quien() + ")"))
+paso(16700, lambda: tecla(0x1B))
+paso(19500, lambda: estado_barra("tras cerrar completa"))
+paso(20000, lambda: print("HIJO: listo", flush=True))
 for ms, f in pasos:
     QTimer.singleShot(ms, f)
 
