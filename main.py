@@ -95,11 +95,18 @@ def main() -> int:
     barra = gestor_barra()
     abrir_controles = lambda: notch.abrir_pestana("controles")  # noqa: E731
 
+    def abrir_ajustes_barra() -> None:
+        from notch.pagina_ajustes import PaginaAjustes
+        pagina = notch.tarjeta.findChild(PaginaAjustes)
+        if pagina is not None:
+            pagina.mostrar("barra")
+        notch.abrir_pestana("ajustes")
+
     def aplicar_barra(clave: str = "barra_tareas") -> None:
         if clave != "barra_tareas":
             return
         if ajustes.servicio().get("barra_tareas"):
-            barra.activar(abrir_controles)
+            barra.activar(abrir_controles, abrir_ajustes_barra)
         else:
             barra.desactivar()
     ajustes.servicio().cambiado.connect(aplicar_barra)

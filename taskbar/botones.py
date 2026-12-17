@@ -105,6 +105,9 @@ class _Boton(QWidget):
     def leaveEvent(self, e):
         self.update()
 
+    def contextMenuEvent(self, e):
+        e.accept()  # el clic derecho de un botón es suyo: que no salga también el menú de la barra
+
     cuadrado = True  # resaltado cuadrado y centrado (mismo hueco arriba, abajo y a los lados)
 
     def _fondo(self, p: QPainter, activo: bool = False) -> None:

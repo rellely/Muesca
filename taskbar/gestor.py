@@ -47,7 +47,7 @@ class GestorBarra(QObject):
     def activa(self) -> bool:
         return self.barra is not None
 
-    def activar(self, abrir_controles=None) -> None:
+    def activar(self, abrir_controles=None, abrir_ajustes=None) -> None:
         if self.barra is not None or not shell.ES_WINDOWS:
             return
         from taskbar.barra import VentanaBarra
@@ -58,6 +58,8 @@ class GestorBarra(QObject):
             self.barra = VentanaBarra()
             if abrir_controles is not None:
                 self.barra.abrir_controles.connect(abrir_controles)
+            if abrir_ajustes is not None:
+                self.barra.abrir_ajustes.connect(abrir_ajustes)
             self.barra.show()
             self._lanzar_vigilante()
             log.info("Barra de tareas de Muesca activada")

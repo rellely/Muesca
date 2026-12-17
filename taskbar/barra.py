@@ -72,6 +72,14 @@ def _version_windows() -> int:
     return sys.getwindowsversion().build if sys.platform == "win32" else 0
 
 
+def abrir_administrador_tareas() -> None:
+    """Administrador de tareas de Windows (como Ctrl+Mayús+Esc)."""
+    try:
+        os.startfile("taskmgr.exe")  # noqa: S606 - ShellExecute: pide elevar si hace falta
+    except OSError:
+        _tecla(0x11, 0x10, 0x1B)  # Ctrl+Mayús+Esc
+
+
 def abrir_menu_redes() -> None:
     """Menú real de Windows con las redes Wi-Fi disponibles."""
     try:
@@ -115,6 +123,7 @@ PROCESOS_MENU = {"startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe
 
 class VentanaBarra(QWidget):
     abrir_controles = Signal()
+    abrir_ajustes = Signal()   # Configuración > Barra del notch
 
     def __init__(self):
         flags = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
@@ -142,6 +151,7 @@ class VentanaBarra(QWidget):
         lay.addStretch(1)
         self.inicio = BotonInicio()
         self.inicio.pulsado.connect(lambda: _tecla(0x5B))  # tecla Windows
+        self.inicio.pulsado_derecho.connect(lambda: _tecla(0x5B, 0x58))  # Windows+X, como en Windows
         lay.addWidget(self.inicio)
         self._apps_lay = QHBoxLayout()
         self._apps_lay.setSpacing(2)
@@ -598,7 +608,7 @@ class VentanaBarra(QWidget):
         if destino and os.path.exists(destino):
             os.startfile(destino)  # noqa: S606 - abrir la app como lo haría el Explorador
 
-    def _menu(self, boton: BotonApp) -> None:
+    def _nuevo_menu(self) -> QMenu:
         menu = QMenu(self)
         menu.setFont(fuentes.fuente(12.5))
         menu.setStyleSheet(
@@ -606,6 +616,26 @@ class VentanaBarra(QWidget):
             " padding: 6px; color: white; } QMenu::item { padding: 6px 18px; border-radius: 6px; }"
             "QMenu::item:selected { background: rgba(255,255,255,30); }"
             "QMenu::separator { height: 1px; background: rgba(255,255,255,30); margin: 4px 8px; }")
+        return menu
+
+    def contextMenuEvent(self, e):
+        """Clic derecho en una zona vacía de la barra (los botones tienen su propio menú)."""
+        if not self._rect_pastilla().contains(e.pos().toPointF()):
+            return
+        menu = self._nuevo_menu()
+        tareas = QAction("Administrador de tareas", menu)
+        tareas.triggered.connect(abrir_administrador_tareas)
+        menu.addAction(tareas)
+        menu.addSeparator()
+        ajustes_barra = QAction("Configuración de la barra", menu)
+        ajustes_barra.triggered.connect(self.abrir_ajustes)
+        menu.addAction(ajustes_barra)
+        punto = e.globalPos()
+        menu.exec(QPoint(punto.x() - menu.sizeHint().width() // 2,
+                         self.mapToGlobal(QPoint(0, round(self._rect_pastilla().top()))).y() - menu.sizeHint().height() - 6))
+
+    def _menu(self, boton: BotonApp) -> None:
+        menu = self._nuevo_menu()
         for v in boton.ventanas:
             accion = QAction(v.titulo[:60], menu)
             accion.triggered.connect(lambda _=False, h=v.hwnd: ventanas.activar(h))

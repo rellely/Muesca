@@ -160,6 +160,46 @@ paso(24000, lambda: ver_cambio("Inicio abierto con Bloc delante"))
 paso(24100, lambda: clic_boton_de("notepad.exe"))
 paso(25100, lambda: ver_cambio("tras clic (debe seguir delante, no minimizar)"))
 paso(25500, lambda: print("HIJO: listo", flush=True))
+def clic_derecho_en(widget, punto):
+    c = widget.mapToGlobal(punto)
+    dpr = widget.devicePixelRatioF()
+    u32.SetCursorPos(round(c.x() * dpr), round(c.y() * dpr))
+    u32.mouse_event(8, 0, 0, 0, 0); u32.mouse_event(16, 0, 0, 0, 0)
+
+def ver_menu(tag):
+    m = QApplication.activePopupWidget()
+    textos = [a.text() for a in m.actions() if a.text()] if m else None
+    print(f"HIJO: [{tag}] menú: {textos}", flush=True)
+    foto(tag, True)
+
+def elegir(texto):
+    m = QApplication.activePopupWidget()
+    accion = next(a for a in m.actions() if a.text() == texto)
+    r = m.actionGeometry(accion)
+    c = m.mapToGlobal(r.center()); dpr = m.devicePixelRatioF()
+    u32.SetCursorPos(round(c.x() * dpr), round(c.y() * dpr))
+    u32.mouse_event(2, 0, 0, 0, 0); u32.mouse_event(4, 0, 0, 0, 0)
+
+def ver_taskmgr(tag):
+    h = u32.FindWindowW("TaskManagerWindow", None)
+    print(f"HIJO: [{tag}] administrador de tareas abierto: {bool(h and u32.IsWindowVisible(h))}", flush=True)
+
+if os.environ.get("DIAG_MODO") == "menu":
+    from PySide6.QtWidgets import QApplication
+    pasos = []
+    paso(3500, informe)
+    paso(4500, lambda: clic_derecho_en(g.barra._pastilla, g.barra._separador.geometry().center()))
+    paso(5300, lambda: ver_menu("hueco de la barra"))
+    paso(5600, lambda: elegir("Administrador de tareas"))
+    paso(8000, lambda: (ver_taskmgr("tras elegirlo"), foto("taskmgr", False)))
+    paso(8300, lambda: subprocess.run(["taskkill", "/f", "/im", "Taskmgr.exe"], capture_output=True))
+    def boton_bloc():
+        b = next(b for b in g.barra._botones.values() if any(os.path.basename(v.exe).lower() == "notepad.exe" for v in b.ventanas))
+        clic_derecho_en(b, b.rect().center())
+    paso(9000, boton_bloc)
+    paso(9800, lambda: ver_menu("botón del Bloc"))
+    paso(10000, lambda: u32.keybd_event(0x1B, 0, 0, 0) or u32.keybd_event(0x1B, 0, 2, 0))
+    paso(10500, lambda: print("HIJO: listo", flush=True))
 if os.environ.get("DIAG_MODO") == "inicio":
     pasos = []
     paso(3500, informe)
