@@ -18,27 +18,41 @@ Python 3 + PySide6, código y diseño propios.
 
 ## Instalación y uso (Windows)
 
-1. Instala Python **una sola vez** (tecla Windows → escribe `cmd` → Enter):
+### Opción 1: Muesca.exe (sin instalar nada)
 
-   ```bash
-   winget install Python.Python.3.12
-   ```
+1. Descarga **[Muesca-windows.zip](https://github.com/rellely/Notch-Y-barra-de-tareas-personalizado/releases/download/ultima/Muesca-windows.zip)**
+   y descomprímelo donde quieras (por ejemplo en Documentos).
+2. **Doble clic en `Muesca.exe`.** No hace falta Python ni nada más.
 
-2. Descarga el proyecto y descomprímelo donde quieras:
+Si Windows muestra *«Windows protegió su PC»*, pulsa **Más información →
+Ejecutar de todas formas** (sale porque el `.exe` no lleva firma digital).
+Si lo bloquea el **Control inteligente de aplicaciones** (Windows 11), ese
+aviso no deja ejecutarlo: usa la opción 2.
+
+### Opción 2: desde el código (funciona con el Control inteligente activado)
+
+1. Descarga el proyecto y descomprímelo:
    https://github.com/rellely/Notch-Y-barra-de-tareas-personalizado/archive/refs/heads/main.zip
-3. **Doble clic en `Muesca.pyw`.** La primera vez instala las librerías
-   (1-3 minutos, con una ventanita de progreso); después abre el notch al momento.
+2. **Doble clic en `Abrir Muesca.cmd`.** Si no tienes Python, instala solo el
+   oficial de python.org (firmado, sin pedir permisos); la primera vez instala
+   también las librerías (1-3 minutos, con una ventanita de progreso).
+   Si ya tienes Python, también vale doble clic en `Muesca.pyw`.
 
-Desde ese primer arranque, **Muesca se abre sola al iniciar Windows** y
+### En los dos casos
+
+Desde el primer arranque, **Muesca se abre sola al iniciar Windows** y
 aparece en el **menú Inicio** (búscala por su nombre), con su icono. Se puede
 quitar en Configuración → *Sistema* o en Configuración de Windows →
 Aplicaciones → Inicio.
 
 - **Salir:** clic derecho en el notch → *Salir de Muesca*.
-- **Actualizar:** descarga el ZIP nuevo y abre su `Muesca.pyw`. Las librerías
-  ya instaladas se reutilizan; solo se instala lo que falte. El arranque con
-  Windows y los accesos directos pasan solos a la carpeta nueva (puedes borrar
-  la antigua).
+- **Actualizar:** descarga el ZIP nuevo y abre su `Muesca.exe` (o su
+  `Abrir Muesca.cmd`). El arranque con Windows y los accesos directos pasan
+  solos a la carpeta nueva (puedes borrar la antigua). Tus ajustes y datos se
+  conservan (están en `%LOCALAPPDATA%\Muesca`).
+- **Si la barra de tareas de Windows no vuelve:** doble clic en
+  `Restaurar barra de Windows.cmd` (versión .exe) o en `restaurar_barra.py`
+  (versión código).
 - **Si algo falla:** mira `%LOCALAPPDATA%\Muesca\registro.log` (y
   `fallos.log` si la app se cierra de golpe).
 
@@ -193,17 +207,20 @@ marcan como privado no se guarda en el portapapeles.
   fiable, por eso la flecha **^** abre el menú del propio Windows.
   Limitaciones: la barra va solo en el monitor principal, y el orden de las
   apps ancladas es el de cuando se anclaron (Windows no expone el orden exacto).
-- **Sin `.exe` (fase 10).** Un `.exe` sin firma digital lo bloquea el
-  *Control inteligente de aplicaciones*, y una firma válida cuesta unos
-  200-400 €/año. Por eso Muesca se «instala» sin `.exe`: el arranque con
-  Windows (registro `HKCU\...\Run`) y los accesos directos abren
-  `Muesca.pyw` con el `pythonw.exe` oficial, que va firmado. El `.exe` que
-  compila GitHub Actions sigue ahí por si algún día hay certificado.
+- **`.exe` sin firma (fase 10).** `Muesca.exe` se compila con PyInstaller en
+  GitHub Actions (se prueba que arranque, que se ponga a arrancar con Windows
+  y que el vigilante devuelva la barra de Windows) y se publica en *Releases*.
+  No lleva firma digital (un certificado cuesta unos 200-400 €/año): Windows
+  avisa la primera vez y el *Control inteligente de aplicaciones* lo bloquea.
+  Para ese caso está la opción del código fuente: `Abrir Muesca.cmd` instala
+  el Python oficial, que va firmado, y el arranque con Windows y los accesos
+  directos abren `Muesca.pyw` con él.
 
 ## Estructura
 
 ```
-Muesca.pyw           lanzador con doble clic (instala librerías y abre la app)
+Abrir Muesca.cmd     doble clic: instala Python si falta y abre Muesca.pyw
+Muesca.pyw           lanzador (instala librerías y abre la app)
 main.py              punto de entrada (una sola instancia, registro de errores)
 restaurar_barra.py   emergencia: devuelve la barra de tareas de Windows
 assets/muesca.ico    icono de la app
@@ -230,7 +247,7 @@ diag/                pruebas que se ejecutan en Windows con GitHub Actions
 - ~~7. Modo juego~~ (omitida)
 - ~~8. Móvil (envío de archivos y PC Deck)~~ (omitida)
 - ~~9. Extras: cajón web, agentes de IA, streams y OBS~~ (omitida)
-- [x] 10. Arranque con Windows, menú Inicio e icono (sin `.exe`: ver *Decisiones técnicas*)
+- [x] 10. Muesca.exe, arranque con Windows, menú Inicio e icono
 
 
 Este código es libre por completo pero a poder ser si se modifica este código mostrar los créditos, muchas gracias.
