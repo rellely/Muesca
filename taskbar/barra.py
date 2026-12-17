@@ -1,9 +1,12 @@
 """
 Ventana de la barra de tareas de Muesca (abajo, mismo estilo que el notch).
 
-- Se registra como AppBar: Windows reserva su hueco y las ventanas
-  maximizadas no la tapan. Si una app pasa a pantalla completa, Windows
-  avisa (ABN_FULLSCREENAPP) y la barra se esconde hasta que termine.
+- Se comporta como la barra de Windows con "ocultar automáticamente", pero
+  solo cuando hace falta: con una ventana normal se ve siempre; con una
+  ventana maximizada se esconde hacia abajo (animada) y vuelve a salir al
+  llevar el ratón al borde de abajo; en pantalla completa se esconde y no
+  sale (juegos, vídeos). No reserva hueco: las ventanas maximizadas ocupan
+  toda la pantalla, como con la barra de Windows oculta.
 - Centro: botón Inicio + apps (ancladas primero, luego las abiertas).
   Clic: activa la app; si ya es la activa, la minimiza (o pasa a su
   siguiente ventana si tiene varias). Botón central: abre otra ventana.
@@ -19,16 +22,17 @@ import ctypes
 import logging
 import os
 import sys
+import time
 from ctypes import wintypes
 
 from PySide6.QtCore import QEasingCurve, QPoint, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import (QAction, QColor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap, QImage,
+from PySide6.QtGui import (QAction, QColor, QCursor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap, QImage,
                            QTransform)
-from PySide6.QtWidgets import QHBoxLayout, QMenu, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMenu, QWidget
 
 import config
 from notch.forma import construir_forma_general
-from services import ajustes, cristal, win32
+from services import ajustes, cristal, ventana_activa, win32
 from services.audio import altavoces
 from taskbar import anclados, ocultos, shell, ventanas
 from taskbar.botones import Bandeja, BotonApp, BotonInicio, BotonOcultos, nombre_app
@@ -167,14 +171,29 @@ class VentanaBarra(QWidget):
         self._reloj_seg.timeout.connect(self._cada_segundo)
         self._reloj_seg.start(1000)
 
-        shell.registrar_appbar(self._hwnd, WM_APPBAR)
-        self._registrada = True
+        self._registrada = False
+
+        # Esconderse con ventanas maximizadas / en pantalla completa
+        self._oculta = 0.0            # 0 = visible, 1 = escondida bajo el borde
+        self._modo = ventana_activa.NORMAL
+        self._asomada = False         # sacada con el ratón estando en modo maximizada
+        self._anim_ocultar = QVariantAnimation(self)
+        self._anim_ocultar.valueChanged.connect(self._al_ocultar)
+        self._anim_ocultar.finished.connect(self._fin_ocultar)
+        self._estado_ventana = ventana_activa.ServicioVentanaActiva(self._hwnd)
+        self._estado_ventana.cambiado.connect(self._al_cambiar_ventana)
+        self._raton = QTimer(self)    # vigila el borde de abajo mientras está escondida
+        self._raton.timeout.connect(self._vigilar_raton)
+        self._fuera_desde = None
+
         self.colocar()
         self.refrescar()
+        if self.screen() is not None:
+            self.screen().geometryChanged.connect(lambda _g: self.colocar())
 
     # ------------------------------------------------------------ posición
     def colocar(self) -> None:
-        """Reservar el hueco abajo del monitor principal y ponerse en él."""
+        """Ponerse abajo del todo en el monitor principal (sin reservar hueco)."""
         pantalla = self.screen() or self.window().screen()
         dpr = pantalla.devicePixelRatio()
         u = ctypes.WinDLL("user32")
@@ -186,8 +205,8 @@ class VentanaBarra(QWidget):
         monitor = u.MonitorFromWindow(u.FindWindowW("Shell_TrayWnd", None) or self._hwnd, 1)
         u.GetMonitorInfoW(monitor, ctypes.byref(info))
         m = info.rcMonitor
-        izq, arr, der, aba = shell.colocar_appbar(self._hwnd, (m.left, m.top, m.right, m.bottom),
-                                                  round(ALTO * dpr))
+        izq, der, aba = m.left, m.right, m.bottom
+        arr = aba - round(ALTO * dpr)
         # De píxeles físicos a lógicos (el origen de la pantalla coincide en ambos)
         g = pantalla.geometry()
         self.setGeometry(QRect(round(g.x() + (izq - m.left) / dpr), round(g.y() + (arr - m.top) / dpr),
@@ -242,7 +261,71 @@ class VentanaBarra(QWidget):
 
     def _rect_pastilla(self) -> QRectF:
         alto = self.height() - MARGEN - self._hueco_abajo()
-        return QRectF((self.width() - self._ancho) / 2, MARGEN, self._ancho, alto)
+        bajada = self.height() * self._oculta  # al esconderse se desliza hacia abajo
+        return QRectF((self.width() - self._ancho) / 2, MARGEN + bajada, self._ancho, alto)
+
+    # ------------------------------------------------- esconderse / asomarse
+    def _al_cambiar_ventana(self, estado: str) -> None:
+        self._modo = estado
+        self._asomada = False
+        if estado == ventana_activa.NORMAL:
+            self._raton.stop()
+            self._mostrar()
+        else:
+            self._esconder()
+            if estado == ventana_activa.MAXIMIZADA:
+                self._raton.start(60)
+            else:
+                self._raton.stop()  # pantalla completa: no sale con el ratón
+
+    def _mostrar(self) -> None:
+        if self._oculta <= 0.0 and self.isVisible():
+            return
+        self.show()
+        self._animar_oculta(0.0, 280, QEasingCurve.Type.OutCubic)
+
+    def _esconder(self) -> None:
+        if self._oculta >= 1.0 or QApplication.activePopupWidget() is not None:
+            return
+        self._animar_oculta(1.0, 240, QEasingCurve.Type.InCubic)
+
+    def _animar_oculta(self, destino: float, ms: int, curva) -> None:
+        self._anim_ocultar.stop()
+        self._anim_ocultar.setStartValue(self._oculta)
+        self._anim_ocultar.setEndValue(destino)
+        self._anim_ocultar.setDuration(round(ms * abs(destino - self._oculta)) or 1)
+        self._anim_ocultar.setEasingCurve(curva)
+        self._anim_ocultar.start()
+
+    def _al_ocultar(self, valor) -> None:
+        self._oculta = float(valor)
+        self._al_ancho(self._ancho)
+
+    def _fin_ocultar(self) -> None:
+        if self._oculta >= 1.0:
+            self.hide()  # del todo fuera: que no reciba clics ni gaste en pintarse
+
+    def _vigilar_raton(self) -> None:
+        """Con una ventana maximizada: el ratón en el borde de abajo saca la barra,
+        y al alejarse un rato se vuelve a esconder."""
+        pos = QCursor.pos()
+        g = self.geometry()
+        if not self._asomada:
+            if g.left() <= pos.x() <= g.right() and pos.y() >= g.bottom() - 1:
+                self._asomada = True
+                self._fuera_desde = None
+                self._mostrar()
+            return
+        zona = self._rect_pastilla().toRect().translated(g.topLeft()).adjusted(-12, -16, 12, 2)
+        if zona.contains(pos) or QApplication.activePopupWidget() is not None or ocultos.menu_abierto():
+            self._fuera_desde = None
+            return
+        ahora = time.monotonic()
+        if self._fuera_desde is None:
+            self._fuera_desde = ahora
+        elif ahora - self._fuera_desde > 0.6:
+            self._asomada = False
+            self._esconder()
 
     def _forma(self) -> QPainterPath:
         """Isla: rectángulo redondeado. Unida: como el notch pero al revés (esquinas
@@ -255,7 +338,8 @@ class VentanaBarra(QWidget):
         radio_borde = RADIO * self._factor_isla()
         oreja = config.OREJA * self._factor_orejas()
         camino = construir_forma_general(cuerpo, RADIO, oreja, radio_borde)
-        return QTransform(1, 0, 0, -1, 0, alto_total).map(camino)
+        # Reflejar hacia abajo y bajarla lo que toque si se está escondiendo
+        return QTransform(1, 0, 0, -1, 0, alto_total + self.height() * self._oculta).map(camino)
 
     def _al_forma(self, valor) -> None:
         self._unida = float(valor)
@@ -322,7 +406,8 @@ class VentanaBarra(QWidget):
         return False, 0
 
     def quitar(self) -> None:
-        """Dejar de reservar el hueco y cerrar."""
+        """Cerrar la barra."""
+        self._raton.stop()
         if self._registrada:
             shell.quitar_appbar(self._hwnd)
             self._registrada = False

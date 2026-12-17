@@ -70,7 +70,6 @@ def esc():
     u32.keybd_event(0x1B, 0, 0, 0); u32.keybd_event(0x1B, 0, 2, 0)
 
 import subprocess
-from services import ajustes as aj
 bloc = subprocess.Popen(["notepad.exe"])
 
 def clic_boton_de(exe):
@@ -88,21 +87,37 @@ def estado_bloc(tag):
     h = hs[0] if hs else 0
     print(f"HIJO: [{tag}] bloc minimizado={bool(u32.IsIconic(h))} delante={u32.GetForegroundWindow() == h}", flush=True)
 
-paso(5000, lambda: estado_bloc("al abrir"))
-paso(5500, lambda: clic_boton_de("notepad.exe"))
-paso(6500, lambda: estado_bloc("1er clic (debe minimizar)"))
-paso(7000, lambda: clic_boton_de("notepad.exe"))
-paso(8000, lambda: estado_bloc("2o clic (debe volver)"))
-paso(8500, lambda: clic_boton_de("notepad.exe"))
-paso(9500, lambda: estado_bloc("3er clic (debe minimizar)"))
-paso(10000, lambda: foto("isla", True))
-paso(10500, lambda: aj.servicio().poner("barra_forma", "unida"))
-paso(11300, lambda: foto("unida", True))
-paso(11800, lambda: aj.servicio().poner("fondo", "azul" if "azul" in aj.COLORES else list(aj.COLORES)[-1]))
-paso(12500, lambda: (foto("unida_color", True), print("HIJO: fondos", list(aj.COLORES), flush=True)))
-paso(13000, lambda: aj.servicio().poner("barra_forma", "isla"))
-paso(13200, lambda: foto("transicion", True))
-paso(14000, lambda: print("HIJO: listo", flush=True))
+def bloc_h():
+    hs = [v.hwnd for v in ventanas.listar() if os.path.basename(v.exe).lower() == "notepad.exe"]
+    return hs[0] if hs else 0
+
+def estado_barra(tag):
+    b = g.barra
+    print(f"HIJO: [{tag}] modo={b._modo} oculta={b._oculta:.2f} visible={b.isVisible()} asomada={b._asomada}", flush=True)
+
+def raton(x, y):
+    u32.SetCursorPos(x, y)
+
+def activar_bloc():
+    ventanas.activar(bloc_h())
+
+paso(4500, lambda: raton(100, 100))
+paso(5000, lambda: estado_barra("ventana normal"))
+paso(5200, lambda: (u32.ShowWindow(bloc_h(), 3), activar_bloc()))   # SW_MAXIMIZE
+paso(5450, lambda: foto("escondiendose", True))
+paso(6500, lambda: (estado_barra("maximizada"), foto("maximizada", True)))
+paso(7000, lambda: raton(512, 767))                                  # ratón al borde de abajo
+paso(7600, lambda: (estado_barra("raton abajo"), foto("asomada", True)))
+paso(8000, lambda: raton(512, 300))                                  # se aleja
+paso(9300, lambda: estado_barra("raton lejos"))
+paso(9500, lambda: (u32.ShowWindow(bloc_h(), 9), activar_bloc()))   # SW_RESTORE
+paso(10500, lambda: estado_barra("restaurada"))
+paso(11000, lambda: subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "completa.py")]))
+paso(13000, lambda: estado_barra("pantalla completa"))
+paso(13200, lambda: raton(512, 767))
+paso(14000, lambda: estado_barra("completa + raton abajo"))
+paso(15500, lambda: estado_barra("tras cerrar completa"))
+paso(16000, lambda: print("HIJO: listo", flush=True))
 for ms, f in pasos:
     QTimer.singleShot(ms, f)
 
