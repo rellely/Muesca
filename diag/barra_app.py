@@ -71,15 +71,15 @@ def esc():
 
 import subprocess
 subprocess.Popen(["explorer.exe", "C:\\Windows"])
-subprocess.Popen([r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "--no-first-run", "about:blank"])
+subprocess.Popen([r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "--no-first-run", "--no-default-browser-check", "https://example.com"])
 def botones():
     from taskbar import anclados as an
     print("HIJO: anclados", [(a.nombre, a.destino, a.aumid, a.exe_real) for a in an.listar()], flush=True)
     for clave, b in g.barra._botones.items():
         print("HIJO: boton", clave, "ventanas", [(v.titulo[:25], os.path.basename(v.exe), g.barra._aumid(v.hwnd)) for v in b.ventanas], flush=True)
     foto("botones", True)
-paso(9000, botones)
-paso(9500, lambda: print("HIJO: listo", flush=True))
+paso(16000, botones)
+paso(16500, lambda: print("HIJO: listo", flush=True))
 for ms, f in pasos:
     QTimer.singleShot(ms, f)
 
