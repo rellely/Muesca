@@ -29,9 +29,16 @@ Python 3 + PySide6, código y diseño propios.
 3. **Doble clic en `Muesca.pyw`.** La primera vez instala las librerías
    (1-3 minutos, con una ventanita de progreso); después abre el notch al momento.
 
+Desde ese primer arranque, **Muesca se abre sola al iniciar Windows** y
+aparece en el **menú Inicio** (búscala por su nombre), con su icono. Se puede
+quitar en Configuración → *Sistema* o en Configuración de Windows →
+Aplicaciones → Inicio.
+
 - **Salir:** clic derecho en el notch → *Salir de Muesca*.
 - **Actualizar:** descarga el ZIP nuevo y abre su `Muesca.pyw`. Las librerías
-  ya instaladas se reutilizan; solo se instala lo que falte.
+  ya instaladas se reutilizan; solo se instala lo que falte. El arranque con
+  Windows y los accesos directos pasan solos a la carpeta nueva (puedes borrar
+  la antigua).
 - **Si algo falla:** mira `%LOCALAPPDATA%\Muesca\registro.log` (y
   `fallos.log` si la app se cierra de golpe).
 
@@ -131,6 +138,8 @@ Todo lo que elijas se guarda en `%LOCALAPPDATA%\Muesca\ajustes.json`.
 - **Widgets**: elige qué widgets salen en la pestaña Widgets.
 - **Barra**: usar la barra de tareas de Muesca (sí / no) y su forma
   (*Unida al borde* o *Isla*).
+- **Sistema**: abrir Muesca al iniciar Windows (activado de serie) y crear
+  un acceso directo en el escritorio.
 
 Otros valores de partida están en `config.py` (sin pantalla de ajustes):
 
@@ -184,8 +193,12 @@ marcan como privado no se guarda en el portapapeles.
   fiable, por eso la flecha **^** abre el menú del propio Windows.
   Limitaciones: la barra va solo en el monitor principal, y el orden de las
   apps ancladas es el de cuando se anclaron (Windows no expone el orden exacto).
-- **El `.exe`** que compila GitHub Actions lo bloquea el Control inteligente
-  por no estar firmado; se resolverá en la fase 10.
+- **Sin `.exe` (fase 10).** Un `.exe` sin firma digital lo bloquea el
+  *Control inteligente de aplicaciones*, y una firma válida cuesta unos
+  200-400 €/año. Por eso Muesca se «instala» sin `.exe`: el arranque con
+  Windows (registro `HKCU\...\Run`) y los accesos directos abren
+  `Muesca.pyw` con el `pythonw.exe` oficial, que va firmado. El `.exe` que
+  compila GitHub Actions sigue ahí por si algún día hay certificado.
 
 ## Estructura
 
@@ -193,6 +206,7 @@ marcan como privado no se guarda en el portapapeles.
 Muesca.pyw           lanzador con doble clic (instala librerías y abre la app)
 main.py              punto de entrada (una sola instancia, registro de errores)
 restaurar_barra.py   emergencia: devuelve la barra de tareas de Windows
+assets/muesca.ico    icono de la app
 config.py            valores de partida: medidas, colores, tiempos, ciudades
 notch/               ventana del notch, forma, pastilla, tarjeta y sus páginas
 widgets/             piezas visuales: mosaicos, botones, deslizadores, iconos...
@@ -213,7 +227,7 @@ diag/                pruebas que se ejecutan en Windows con GitHub Actions
 - [x] Extra: menú de configuración (forma, color, letra, apartados y widgets)
 - [x] Extra: barrita con ventanas maximizadas y escondido en pantalla completa
 - [x] 6. Barra de tareas (con forma isla/unida, autoocultar y restauración segura)
-- [ ] 7. Modo juego
-- [ ] 8. Móvil (envío de archivos y PC Deck)
-- [ ] 9. Extras: cajón web, agentes de IA, streams y OBS
-- [ ] 10. Empaquetado .exe y arranque con Windows
+- ~~7. Modo juego~~ (omitida)
+- ~~8. Móvil (envío de archivos y PC Deck)~~ (omitida)
+- ~~9. Extras: cajón web, agentes de IA, streams y OBS~~ (omitida)
+- [x] 10. Arranque con Windows, menú Inicio e icono (sin `.exe`: ver *Decisiones técnicas*)
