@@ -10,7 +10,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip }
-      - run: pip install -r requirements.txt
-      - name: Diagnóstico
-        run: python diag/diagnostico.py -platform windows:fontengine=freetype
+        with: { python-version: "3.12" }
+      - name: Lanzador desde una carpeta con nombre largo (como Descargas)
+        shell: pwsh
+        run: |
+          $largo = "$env:USERPROFILE\Downloads\Notch-Y-barra-de-tareas-personalizado-claude-nifty-darwin-p86wrz (1)\Notch-Y-barra-de-tareas-personalizado-claude-nifty-darwin-p86wrz"
+          New-Item -ItemType Directory -Force -Path $largo | Out-Null
+          Copy-Item -Recurse -Force * $largo
+          Set-Location $largo
+          python Muesca.pyw
+          Start-Sleep -Seconds 4
+          Write-Host "VENV EXISTE:" (Test-Path "$env:LOCALAPPDATA\Muesca\venv\Scripts\pythonw.exe")
+          Write-Host "VENV EN PROYECTO:" (Test-Path "$largo\.venv")
+          Get-Content "$env:LOCALAPPDATA\Muesca\registro.log" -Tail 3
+          Get-Process python*, pythonw* -ErrorAction SilentlyContinue | Stop-Process -Force
+          Write-Host "--- Segunda vez (no debe reinstalar)"
+          $t = Measure-Command { python Muesca.pyw }
+          Write-Host "SEGUNDO ARRANQUE (s):" $t.TotalSeconds
+          Get-Process python*, pythonw* -ErrorAction SilentlyContinue | Stop-Process -Force

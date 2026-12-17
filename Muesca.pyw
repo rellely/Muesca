@@ -1,10 +1,17 @@
-"""
+r"""
 Lanzador con doble clic (sin terminal).
 
-La primera vez crea un entorno de Python en la carpeta .venv e instala las
-librerías de requirements.txt, mostrando una ventanita de progreso. Las
-siguientes veces abre el notch directamente. Si requirements.txt cambia en
-una fase nueva, vuelve a instalar solo lo que falte.
+La primera vez crea un entorno de Python e instala las librerías de
+requirements.txt, mostrando una ventanita de progreso. Las siguientes veces
+abre el notch directamente. Si requirements.txt cambia en una fase nueva,
+vuelve a instalar solo lo que falte.
+
+El entorno va en %LOCALAPPDATA%\Muesca\venv (ruta corta y fija), no en la
+carpeta del proyecto:
+- Windows limita las rutas a 260 caracteres y algunas librerías (PySide6)
+  tienen archivos muy anidados; con la carpeta del ZIP dentro de Descargas
+  se superaba el límite y la instalación fallaba.
+- Así se comparte entre copias del proyecto: un ZIP nuevo no reinstala todo.
 
 Se abre con pythonw (sin consola), que va firmado por la Python Software
 Foundation, por eso lo acepta el Control inteligente de aplicaciones.
@@ -18,8 +25,11 @@ import time
 from pathlib import Path
 
 CARPETA = Path(__file__).resolve().parent
-VENV = CARPETA / ".venv"
 EN_WINDOWS = os.name == "nt"
+if EN_WINDOWS and os.environ.get("LOCALAPPDATA"):
+    VENV = Path(os.environ["LOCALAPPDATA"]) / "Muesca" / "venv"
+else:
+    VENV = CARPETA / ".venv"
 PY = VENV / ("Scripts/python.exe" if EN_WINDOWS else "bin/python")
 PYW = VENV / ("Scripts/pythonw.exe" if EN_WINDOWS else "bin/python")
 MARCA = VENV / "instalado.txt"
@@ -62,6 +72,7 @@ def _ejecutar(args: list[str], log) -> None:
 def _instalar() -> None:
     with open(REGISTRO, "w", encoding="utf-8") as log:
         if not PY.exists():
+            VENV.parent.mkdir(parents=True, exist_ok=True)
             # sys.executable puede ser pythonw.exe: para crear el entorno usamos python.exe
             base = Path(sys.executable)
             if base.name.lower() == "pythonw.exe":
