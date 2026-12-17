@@ -108,6 +108,11 @@ def _arrancar(anim: QVariantAnimation, inicio: float, fin: float, ms: int | None
     anim.start()
 
 
+# Procesos del menú Inicio, el buscador y los paneles del sistema (Windows 10 y 11)
+PROCESOS_MENU = {"startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "searchui.exe",
+                 "shellexperiencehost.exe"}
+
+
 class VentanaBarra(QWidget):
     abrir_controles = Signal()
 
@@ -201,6 +206,7 @@ class VentanaBarra(QWidget):
         self._raton = QTimer(self)    # vigila el borde de abajo mientras está escondida
         self._raton.timeout.connect(self._vigilar_raton)
         self._fuera_desde = None
+        self._exes_sistema: dict[int, bool] = {}  # ventana -> ¿es del menú Inicio/buscador?
 
         self.colocar()
         self.refrescar()
@@ -286,10 +292,8 @@ class VentanaBarra(QWidget):
             self._mostrar()
         else:
             self._esconder()
-            if estado == ventana_activa.MAXIMIZADA:
-                self._raton.start(60)
-            else:
-                self._raton.stop()  # pantalla completa: no sale con el ratón
+            # Vigilar el ratón (solo maximizada) y el menú Inicio (también en pantalla completa)
+            self._raton.start(60)
 
     def _mostrar(self) -> None:
         if self._oculta <= 0.0 and self.isVisible() and self._anim_ocultar.state() != QVariantAnimation.State.Running:
@@ -325,19 +329,36 @@ class VentanaBarra(QWidget):
         if self._oculta >= 1.0:
             self.hide()  # del todo fuera: que no reciba clics ni gaste en pintarse
 
+    def _menu_del_sistema_abierto(self) -> bool:
+        """¿Está delante el menú Inicio, el buscador o un panel del sistema?
+        (Tecla Windows, Win+S... La barra de Windows también sale entonces.)"""
+        h = ventanas.activa()
+        if not h:
+            return False
+        if h not in self._exes_sistema:
+            if len(self._exes_sistema) > 200:
+                self._exes_sistema.clear()
+            self._exes_sistema[h] = os.path.basename(ventanas.ruta_exe(ventanas.pid_de(h))).lower() in PROCESOS_MENU
+        return self._exes_sistema[h]
+
     def _vigilar_raton(self) -> None:
-        """Con una ventana maximizada: el ratón en el borde de abajo saca la barra,
-        y al alejarse un rato se vuelve a esconder."""
+        """Escondida por una ventana maximizada: el ratón en el borde de abajo (o
+        abrir el menú Inicio) saca la barra, y al alejarse un rato se vuelve a
+        esconder. En pantalla completa solo la saca el menú Inicio."""
         pos = QCursor.pos()
         g = self.geometry()
+        menu = self._menu_del_sistema_abierto()
         if not self._asomada:
-            if g.left() <= pos.x() <= g.right() and pos.y() >= g.bottom() - 1:
+            borde = (self._modo == ventana_activa.MAXIMIZADA and g.left() <= pos.x() <= g.right()
+                     and pos.y() >= g.bottom() - 1)
+            if borde or menu:
                 self._asomada = True
                 self._fuera_desde = None
                 self._mostrar()
             return
         zona = self._rect_pastilla().toRect().translated(g.topLeft()).adjusted(-12, -16, 12, 2)
-        if zona.contains(pos) or QApplication.activePopupWidget() is not None or ocultos.menu_abierto():
+        if (zona.contains(pos) or menu or QApplication.activePopupWidget() is not None
+                or ocultos.menu_abierto()):
             self._fuera_desde = None
             return
         ahora = time.monotonic()

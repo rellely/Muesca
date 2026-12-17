@@ -120,14 +120,25 @@ for k, ms in enumerate((7120, 7190, 7260, 7330, 7400, 7470)):
 paso(7600, lambda: (estado_barra("raton abajo"), foto("asomada", True)))
 paso(8000, lambda: raton(512, 300))                                  # se aleja
 paso(9300, lambda: estado_barra("raton lejos"))
-paso(9500, lambda: (u32.ShowWindow(bloc_h(), 9), activar_bloc()))   # SW_RESTORE
-paso(10500, lambda: estado_barra("restaurada"))
-paso(11000, lambda: subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "completa.py")]))
-paso(13000, lambda: estado_barra("pantalla completa"))
-paso(13200, lambda: raton(512, 767))
-paso(14000, lambda: estado_barra("completa + raton abajo"))
-paso(15500, lambda: estado_barra("tras cerrar completa"))
-paso(16000, lambda: print("HIJO: listo", flush=True))
+def tecla(*vks):
+    for vk in vks: u32.keybd_event(vk, 0, 0, 0)
+    for vk in reversed(vks): u32.keybd_event(vk, 0, 2, 0)
+def quien():
+    h = u32.GetForegroundWindow()
+    return os.path.basename(ventanas.ruta_exe(ventanas.pid_de(h)))
+paso(9350, lambda: estado_barra("antes de tecla Windows"))
+paso(9400, lambda: tecla(0x5B))
+paso(10400, lambda: (estado_barra("menu Inicio abierto (" + quien() + ")"), foto("inicio", True)))
+paso(10500, lambda: tecla(0x1B))
+paso(11800, lambda: estado_barra("menu Inicio cerrado (" + quien() + ")"))
+paso(11900, lambda: (u32.ShowWindow(bloc_h(), 9), activar_bloc()))   # SW_RESTORE
+paso(12600, lambda: estado_barra("restaurada"))
+paso(12800, lambda: subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "completa.py")]))
+paso(14600, lambda: estado_barra("pantalla completa"))
+paso(14700, lambda: raton(512, 767))
+paso(15400, lambda: estado_barra("completa + raton abajo"))
+paso(17500, lambda: estado_barra("tras cerrar completa"))
+paso(18000, lambda: print("HIJO: listo", flush=True))
 for ms, f in pasos:
     QTimer.singleShot(ms, f)
 
