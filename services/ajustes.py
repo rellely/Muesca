@@ -46,6 +46,7 @@ def _predeterminados() -> dict:
         "motor_letras": config.MOTOR_LETRAS,
         "apartados_ocultos": [],
         "widgets_ocultos": [],
+        "barra_tareas": config.BARRA_TAREAS,
     }
 
 

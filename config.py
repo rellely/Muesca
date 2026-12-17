@@ -42,6 +42,9 @@ ISLA_MARGEN = 4            # separación de la isla cerrada
 ISLA_MARGEN_ABIERTA = 4    # separación de la isla abierta
 ANIM_FORMA_MS = 460        # animación al cambiar entre notch e isla
 
+# Barra de tareas de Muesca (sustituye a la de Windows). También en Configuración.
+BARRA_TAREAS = True
+
 # Con una ventana maximizada el notch se reduce a una barrita (se abre con un clic);
 # en pantalla completa se esconde del todo.
 BARRA_CON_MAXIMIZADA = True

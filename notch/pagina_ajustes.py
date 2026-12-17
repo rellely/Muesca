@@ -29,7 +29,7 @@ from widgets.interruptor_si_no import InterruptorSiNo
 from widgets.separador import Separador
 
 SECCIONES = [("estilo", "Estilo", "paleta"), ("apartados", "Apartados", "lista"),
-             ("widgets", "Widgets", "widgets")]
+             ("widgets", "Widgets", "widgets"), ("barra", "Barra", "barra_tareas")]
 
 
 class _Seccion(QWidget):
@@ -389,6 +389,37 @@ class SeccionWidgets(_SeccionInterruptores):
                          "widgets_ocultos", parent)
 
 
+class SeccionBarra(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 6, 4)
+        lay.setSpacing(8)
+        lay.addWidget(_titulo("Barra de tareas"))
+        fila = FilaInterruptor("barra_tareas", "Usar la barra de Muesca",
+                               "Sustituye a la de Windows", "barra_tareas",
+                               lambda _c: bool(ajustes.servicio().get("barra_tareas")),
+                               lambda _c, si: ajustes.servicio().poner("barra_tareas", si))
+        lay.addWidget(fila)
+        self._fila = fila
+        nota = QLabel("Los iconos de la bandeja de otras apps (Discord, OneDrive…) solo están en la barra "
+                      "de Windows: desactiva este interruptor cuando los necesites.\n\n"
+                      "Si algún día la barra de Windows no vuelve, abre restaurar_barra.py (en la carpeta "
+                      "de Muesca) con doble clic.")
+        nota.setWordWrap(True)
+        nota.setFont(fuentes.fuente(11))
+        nota.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
+        lay.addWidget(nota)
+        lay.addStretch(1)
+        ajustes.servicio().cambiado.connect(self._refrescar)
+
+    def _refrescar(self, clave: str) -> None:
+        if clave == "barra_tareas":
+            activo = bool(ajustes.servicio().get("barra_tareas"))
+            if self._fila.interruptor.activo() != activo:
+                self._fila.interruptor.set_activo(activo, animar=True)
+
+
 class PaginaAjustes(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -412,7 +443,7 @@ class PaginaAjustes(QWidget):
         self._pila = QStackedLayout()
         self._paginas: dict[str, QWidget] = {}
         for clave, contenido in (("estilo", SeccionEstilo()), ("apartados", SeccionApartados()),
-                                 ("widgets", SeccionWidgets())):
+                                 ("widgets", SeccionWidgets()), ("barra", SeccionBarra())):
             zona = QScrollArea()
             zona.setWidgetResizable(True)
             zona.setStyleSheet(estilos.DESPLAZABLE)

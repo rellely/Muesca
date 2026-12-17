@@ -46,6 +46,8 @@ GLIFOS = {
     "paleta": "\uE790",        # Color (paleta)
     "deslizadores": "\uE9E9",  # Equalizer (controles)
     "lista": "\uE8FD",         # BulletedList
+    "ethernet": "\uE839",      # Ethernet
+    "barra_tareas": "\uE75B",  # (ventana con barra abajo)
     "portapapeles": "\uE77F",  # Paste
     "copiar": "\uE8C8",        # Copy
     "texto": "\uE8D2",         # TextBulletListSquare... (párrafo)

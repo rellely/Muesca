@@ -70,6 +70,7 @@ class VentanaNotch(QWidget):
         self._pastilla_revelada = False  # 1.er clic en la barrita: se ve la pastilla
         self._abierto = False          # estado objetivo (hacia dónde anima)
         self._menu_abierto = False
+        self._esperando_raton = False  # abierto desde fuera: no cerrar hasta que pase el ratón
         self._ultima_region = None
         self._estado = EstadoPastilla()
         self._clave_caratula = None
@@ -522,6 +523,7 @@ class VentanaNotch(QWidget):
                     self._t_volver_barra.start()
             return
         if dentro:
+            self._esperando_raton = False  # ya ha llegado: a partir de aquí se cierra al salir
             self._t_cerrar.stop()
             if not self._abierto and not self._t_abrir.isActive():
                 self._t_abrir.start()
@@ -742,9 +744,25 @@ class VentanaNotch(QWidget):
     def _al_arrastrar_fuera(self, activo: bool) -> None:
         self._arrastre_saliente = activo
 
+    def abrir_pestana(self, clave: str) -> None:
+        """Abrir el notch en una pestaña (p. ej. desde la bandeja de la barra de tareas).
+        Se queda abierto hasta que el ratón pase por él (o 5 s si no pasa)."""
+        from notch.tarjeta import INDICE
+        if not self.isVisible():
+            return
+        self.tarjeta.pestanas.set_actual(INDICE[clave])
+        self._esperando_raton = True
+        QTimer.singleShot(5000, self._fin_espera_raton)
+        self.abrir()
+
+    def _fin_espera_raton(self) -> None:
+        self._esperando_raton = False
+
     def _mantener_abierto(self) -> bool:
         """No cerrar si hay un aviso, un desplegable abierto, un arrastre o se está escribiendo."""
         if self.tarjeta.en_aviso or QApplication.activePopupWidget() is not None:
+            return True
+        if self._esperando_raton:
             return True
         if self._arrastre_entrante or self._arrastre_saliente:
             return True

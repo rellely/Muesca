@@ -82,6 +82,23 @@ def main() -> int:
     notch.show()
     from widgets import escritorio
     escritorio.gestor().restaurar()  # widgets fijados al escritorio
+
+    # Barra de tareas (fase 6), según Configuración > Barra de tareas
+    from services import ajustes
+    from taskbar.gestor import gestor as gestor_barra
+    barra = gestor_barra()
+    abrir_controles = lambda: notch.abrir_pestana("controles")  # noqa: E731
+
+    def aplicar_barra(clave: str = "barra_tareas") -> None:
+        if clave != "barra_tareas":
+            return
+        if ajustes.servicio().get("barra_tareas"):
+            barra.activar(abrir_controles)
+        else:
+            barra.desactivar()
+    ajustes.servicio().cambiado.connect(aplicar_barra)
+    barra.desactivada_por_emergencia.connect(lambda: ajustes.servicio().poner("barra_tareas", False))
+    aplicar_barra()
     return app.exec()
 
 
