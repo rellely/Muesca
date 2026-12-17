@@ -1,7 +1,7 @@
 # Muesca
 
-Notch superior para Windows 10/11 (y, en la fase 6, una barra de tareas con
-el mismo estilo). Python 3 + PySide6, código y diseño propios.
+Notch superior y barra de tareas para Windows 10/11, con el mismo estilo.
+Python 3 + PySide6, código y diseño propios.
 *«Muesca» es un nombre provisional: se cambia en `config.py`, en `NOMBRE_APP`.*
 
 | Cerrado | Inicio |
@@ -11,6 +11,10 @@ el mismo estilo). Python 3 + PySide6, código y diseño propios.
 | ![](docs/controles.png) | ![](docs/microfono.png) |
 | **Widgets** | **Configuración** |
 | ![](docs/widgets.png) | ![](docs/ajustes.png) |
+
+**Barra de tareas** (opcional, se activa en Configuración → Barra)
+
+![](docs/barra.png)
 
 ## Instalación y uso (Windows)
 
@@ -63,6 +67,52 @@ Los cambios de estado van animados. El menú Inicio, Alt+Tab o el propio
 notch no lo hacen parpadear, y una ventana maximizada en otro monitor no
 le afecta.
 
+## Barra de tareas
+
+Sustituye a la de Windows. **Viene apagada**: se enciende en
+Configuración (engranaje) → **Barra**.
+
+- **Botón Inicio** (abre el menú Inicio), **apps ancladas** a la barra de
+  Windows y **apps abiertas** con su icono. Una app anclada que está abierta
+  sale una sola vez (se emparejan como lo hace Windows).
+  - Clic: trae la app delante; si ya lo está, la minimiza (con varias
+    ventanas, pasa a la siguiente). Clic central: abre otra ventana.
+    Clic derecho: lista de ventanas, abrir y cerrar.
+  - La app que está delante lleva el fondo resaltado; las demás abiertas,
+    una rayita gris debajo.
+- **Flecha ^**: abre el menú de iconos ocultos de Windows (Discord,
+  OneDrive, Steam...) encima de la flecha.
+- **Red** y **volumen** abren los menús de Windows de redes Wi-Fi y de
+  sonido. La rueda del ratón sobre ellos cambia el volumen. **Batería**
+  (si hay) abre los controles del notch.
+- **Pastilla del ancho justo** de lo que contiene; cambia de ancho animada al
+  abrir y cerrar apps.
+- **Forma**: *Isla* (flotando) o *Unida al borde* (como el notch colgando,
+  pero abajo). Usa los **mismos colores** que el notch.
+- **Se esconde sola** como la de Windows con «ocultar automáticamente»:
+
+  | Ventana activa | La barra… |
+  |---|---|
+  | Normal o escritorio | se ve siempre |
+  | **Maximizada** | se esconde hacia abajo (animada); sale al llevar el ratón al borde de abajo o al pulsar la tecla Windows |
+  | **Pantalla completa** | se esconde; solo sale con la tecla Windows |
+
+  Como en «ocultar automáticamente», no reserva hueco: las ventanas
+  maximizadas ocupan toda la pantalla.
+
+### La barra de Windows vuelve siempre
+
+Al activar la de Muesca, la de Windows se oculta y se guarda cómo estaba.
+Vuelve tal cual en todos estos casos (probados en Windows):
+
+| Qué pasa | Quién la restaura |
+|---|---|
+| Cierras Muesca o apagas la barra | Muesca, al momento |
+| Cerrar sesión o apagar el PC | Muesca, antes de cerrarse |
+| Muesca se cuelga o la matan | un **proceso vigilante** aparte (en menos de 4 s) |
+| Matan también al vigilante, se va la luz... | una entrada en *RunOnce* del registro, al volver a iniciar sesión |
+| Lo que sea | **`restaurar_barra.py`**: doble clic (si hace falta, reinicia el Explorador) |
+
 ## Configuración (engranaje)
 
 Todo lo que elijas se guarda en `%LOCALAPPDATA%\Muesca\ajustes.json`.
@@ -79,6 +129,8 @@ Todo lo que elijas se guarda en `%LOCALAPPDATA%\Muesca\ajustes.json`.
   están siempre). Si desactivas *Portapapeles*, no se guarda lo que copias;
   si desactivas *Bandeja*, no se pueden soltar archivos en el notch.
 - **Widgets**: elige qué widgets salen en la pestaña Widgets.
+- **Barra**: usar la barra de tareas de Muesca (sí / no) y su forma
+  (*Unida al borde* o *Isla*).
 
 Otros valores de partida están en `config.py` (sin pantalla de ajustes):
 
@@ -98,6 +150,8 @@ Todo se queda en tu PC, en `%LOCALAPPDATA%\Muesca`:
   notificaciones, widgets fijados y clima.
 - `venv\`: las librerías de Python (ruta corta a propósito, ver abajo).
 - `registro.log` y `fallos.log`: registro de la app.
+- `barra_estado.json` (solo mientras la barra de Muesca está activa): cómo
+  estaba la barra de Windows, para devolverla igual. Y `vigilante.log`.
 
 Lo único que sale a Internet es la consulta del tiempo a Open-Meteo (con
 la ubicación fija de `config.py`). Lo que los gestores de contraseñas
@@ -123,6 +177,13 @@ marcan como privado no se guarda en el portapapeles.
   260 caracteres y la carpeta del ZIP dentro de Descargas lo superaba.
 - **Tipografía Inter incluida** (`assets/fuentes`, licencia SIL OFL), dibujada
   con FreeType para que se vea igual en cualquier equipo.
+- **Barra de tareas sin código nativo**: ocultar la de Windows, apps abiertas,
+  accesos directos, iconos (sin la flecha de acceso directo) y el menú de
+  iconos ocultos usan la API de Windows (incluida UI Automation) con
+  `ctypes`. Los iconos de la bandeja de otras apps no se pueden leer de forma
+  fiable, por eso la flecha **^** abre el menú del propio Windows.
+  Limitaciones: la barra va solo en el monitor principal, y el orden de las
+  apps ancladas es el de cuando se anclaron (Windows no expone el orden exacto).
 - **El `.exe`** que compila GitHub Actions lo bloquea el Control inteligente
   por no estar firmado; se resolverá en la fase 10.
 
@@ -131,13 +192,14 @@ marcan como privado no se guarda en el portapapeles.
 ```
 Muesca.pyw           lanzador con doble clic (instala librerías y abre la app)
 main.py              punto de entrada (una sola instancia, registro de errores)
+restaurar_barra.py   emergencia: devuelve la barra de tareas de Windows
 config.py            valores de partida: medidas, colores, tiempos, ciudades
 notch/               ventana del notch, forma, pastilla, tarjeta y sus páginas
 widgets/             piezas visuales: mosaicos, botones, deslizadores, iconos...
 services/            acceso al sistema: audio, música, radios, notificaciones,
                      portapapeles, cristal, ajustes...
 assets/fuentes/      tipografía Inter
-taskbar/             barra de tareas (fase 6)
+taskbar/             barra de tareas: ventana, botones, apps, vigilante...
 diag/                pruebas que se ejecutan en Windows con GitHub Actions
 ```
 
@@ -150,7 +212,7 @@ diag/                pruebas que se ejecutan en Windows con GitHub Actions
 - [x] 5. Controles rápidos, micrófono y notificaciones
 - [x] Extra: menú de configuración (forma, color, letra, apartados y widgets)
 - [x] Extra: barrita con ventanas maximizadas y escondido en pantalla completa
-- [ ] 6. Barra de tareas
+- [x] 6. Barra de tareas (con forma isla/unida, autoocultar y restauración segura)
 - [ ] 7. Modo juego
 - [ ] 8. Móvil (envío de archivos y PC Deck)
 - [ ] 9. Extras: cajón web, agentes de IA, streams y OBS
