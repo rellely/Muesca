@@ -1,13 +1,12 @@
 # Compila Muesca.exe en Windows con PyInstaller en cada push y lo publica:
 #   main      -> Releases, versión "ultima"  (enlace fijo de descarga)
 #   claude/** -> Releases, versión "prueba"  (preversión, para probar antes de main)
-#   etiqueta vX.Y -> Releases, "Muesca X.Y" (versión numerada)
+#   y además, en main, si VERSION de config.py es nueva -> Releases "Muesca X.Y" (etiqueta vX.Y)
 name: Compilar .exe
 
 on:
   push:
     branches: ["main", "claude/**"]
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -103,13 +102,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            ETIQUETA="$GITHUB_REF_NAME"; TITULO="Muesca ${GITHUB_REF_NAME#v}"; EXTRA="--latest"
-          elif [ "$GITHUB_REF_NAME" = "main" ]; then
-            ETIQUETA=ultima; TITULO="Muesca (última versión)"; EXTRA=""
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            ETIQUETA=ultima; TITULO="Muesca (última versión)"; EXTRA="--latest=false"
           else
             ETIQUETA=prueba; TITULO="Muesca (versión de prueba)"; EXTRA="--prerelease"
           fi
           gh release delete "$ETIQUETA" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$ETIQUETA" Muesca-windows.zip --target "$GITHUB_SHA" --title "$TITULO" $EXTRA \
             --notes "Descomprime el .zip y abre **Muesca.exe**. Compilado de ${GITHUB_SHA::7} (${GITHUB_REF_NAME})."
+          # Versión numerada: solo la primera vez que llega a main un VERSION nuevo
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            VERSION=$(python -c "import config; print(config.VERSION)")
+            if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+              cp Muesca-windows.zip "Muesca-$VERSION-windows.zip"
+              gh release create "v$VERSION" "Muesca-$VERSION-windows.zip" --target "$GITHUB_SHA" --latest \
+                --title "Muesca $VERSION" --notes-file NOTAS.md
+            fi
+          fi
