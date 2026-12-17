@@ -229,6 +229,7 @@ class FilaApartado(QWidget):
         self.setFixedHeight(46)
         self.interruptor = InterruptorSiNo(ajustes.servicio().apartado_visible(clave), self)
         self.interruptor.cambiado.connect(lambda si: ajustes.servicio().mostrar_apartado(self.clave, si))
+        self.interruptor.movido.connect(lambda _v: self.update())
 
     def resizeEvent(self, e):
         self.interruptor.move(self.width() - self.interruptor.width() - 10,
@@ -242,14 +243,15 @@ class FilaApartado(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(255, 255, 255, 14))
         p.drawRoundedRect(r, 11, 11)
-        activo = self.interruptor.activo()
+        # 0 = apagado, 1 = encendido (sigue a la animación del interruptor)
+        nivel = max(0.0, min(1.0, self.interruptor.posicion))
         circulo = QRectF(9, (r.height() - 28) / 2, 28, 28)
-        p.setBrush(QColor(255, 255, 255, 30))
+        p.setBrush(QColor(255, 255, 255, round(18 + 16 * nivel)))
         p.drawEllipse(circulo)
-        pintar_glifo(p, circulo, self.glifo, QColor(255, 255, 255, 230 if activo else 120), 12)
+        pintar_glifo(p, circulo, self.glifo, QColor(255, 255, 255, round(110 + 120 * nivel)), 12)
         ancho = r.width() - 46 - 62
         texto(p, QRectF(46, 5, ancho, 18), self.nombre, 12.5, QFont.Weight.DemiBold,
-              config.TEXTO if activo else config.TEXTO_SECUNDARIO)
+              QColor(255, 255, 255, round(150 + 105 * nivel)))
         texto(p, QRectF(46, 23, ancho, 16), self.descripcion, 11, color=config.TEXTO_SECUNDARIO)
         p.end()
 
