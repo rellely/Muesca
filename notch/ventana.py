@@ -29,8 +29,9 @@ import config
 from notch.forma import construir_contorno, construir_forma_general
 from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
 from notch.tarjeta import PESTANA_BANDEJA, TarjetaContenido
-from services import (ajustes, bandeja, captura, concentracion, cristal, microfono, modo_noche, notificaciones,
-                      portapapeles, recordatorios, sonido, temporizador, win32)
+from services import (ajustes, bandeja, captura, concentracion, cristal, microfono, modo_noche,
+                      notificaciones, portapapeles, recordatorios, sonido, temporizador, ventana_activa,
+                      win32)
 from services.recordatorios import REPETICIONES
 from services.temporizador import formato as formato_tiempo
 from services.bateria import leer_bateria
@@ -63,6 +64,7 @@ class VentanaNotch(QWidget):
 
         self._progreso = 0.0
         self._isla = 1.0 if config.FORMA == "isla" else 0.0   # 0 = notch, 1 = isla dinámica
+        self._barra = 0.0      # 0 = pastilla normal, 1 = barrita (ventana maximizada)
         self._abierto = False          # estado objetivo (hacia dónde anima)
         self._menu_abierto = False
         self._ultima_region = None
@@ -85,6 +87,9 @@ class VentanaNotch(QWidget):
         # Animaciones
         self._anim_forma = QPropertyAnimation(self, b"isla", self)
         self._anim_forma.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._anim_barra = QPropertyAnimation(self, b"barra", self)
+        self._anim_barra.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._anim_barra.setDuration(config.ANIM_BARRA_MS)
         self._anim = QPropertyAnimation(self, b"progreso", self)
         self._anim.finished.connect(lambda: self._ajustar_fps_cristal())
         self._anim_ancho = QVariantAnimation(self)
@@ -117,6 +122,10 @@ class VentanaNotch(QWidget):
         if self.es_cristal:
             self._crear_hilo_cristal()
         ajustes.servicio().cambiado.connect(self._al_cambiar_ajuste)
+
+        # Ventana maximizada -> barrita; pantalla completa -> escondido
+        self._ventana_activa = ventana_activa.ServicioVentanaActiva(self._hwnd)
+        self._ventana_activa.cambiado.connect(self._al_cambiar_ventana_activa)
 
         # Reaccionar a cambios de monitor principal, resolución o DPI
         app = QGuiApplication.instance()
@@ -203,10 +212,14 @@ class VentanaNotch(QWidget):
     def _es_isla(self) -> bool:
         return self._isla > 0.5
 
+    def _factor_barra(self) -> float:
+        """Cuánto se parece la forma actual a la barrita (0 al abrir la tarjeta)."""
+        return self._barra * (1 - _limitar(self._progreso))
+
     def _margen_superior(self) -> float:
         """0 colgando del borde; en la isla, separada (menos cuando está abierta)."""
         margen = _lerp(config.ISLA_MARGEN, config.ISLA_MARGEN_ABIERTA, _limitar(self._progreso))
-        return margen * self._factor_isla()
+        return _lerp(margen * self._factor_isla(), config.BARRA_Y, self._factor_barra())
 
     def _get_isla(self) -> float:
         return self._isla
@@ -217,6 +230,39 @@ class VentanaNotch(QWidget):
         self._refrescar_forma()
 
     isla = Property(float, _get_isla, _set_isla)
+
+    # ----------------------------------------------- ventana maximizada / pantalla completa
+    def _get_barra(self) -> float:
+        return self._barra
+
+    def _set_barra(self, valor: float) -> None:
+        self._barra = valor
+        self._refrescar_forma()
+
+    barra = Property(float, _get_barra, _set_barra)
+
+    def _al_cambiar_ventana_activa(self, estado: str) -> None:
+        if estado == ventana_activa.COMPLETA and config.OCULTAR_EN_PANTALLA_COMPLETA:
+            if self.isVisible():
+                self.cerrar()
+                self.hide()  # vídeo, juego...: fuera hasta que se salga de pantalla completa
+            return
+        if not self.isVisible():
+            self.show()
+            win32.forzar_encima(self._hwnd)
+        destino = 1.0 if estado == ventana_activa.MAXIMIZADA and config.BARRA_CON_MAXIMIZADA else 0.0
+        if destino != self._anim_barra.endValue() or self._anim_barra.state() != QPropertyAnimation.State.Running:
+            self._anim_barra.stop()
+            self._anim_barra.setStartValue(self._barra)
+            self._anim_barra.setEndValue(destino)
+            self._anim_barra.start()
+
+    def mousePressEvent(self, e):
+        # Con la barrita, un clic abre el notch
+        if e.button() == Qt.MouseButton.LeftButton and self._barra > 0.5 and not self._abierto:
+            self.abrir()
+            return
+        super().mousePressEvent(e)
 
     def _animar_forma(self) -> None:
         destino = 1.0 if config.FORMA == "isla" else 0.0
@@ -233,17 +279,22 @@ class VentanaNotch(QWidget):
     def _cuerpo_actual(self) -> tuple[QRectF, float]:
         """Rectángulo del cuerpo y radio inferior para el progreso actual."""
         t = self._progreso
-        ancho = _lerp(self._ancho_pastilla, config.TARJETA_ANCHO, t)
-        alto = _lerp(config.PASTILLA_ALTO, self._alto_tarjeta, t)
-        radio_cerrado = _lerp(config.PASTILLA_RADIO, config.PASTILLA_ALTO / 2, self._factor_isla())
+        b = self._barra  # 0 = pastilla, 1 = barrita (ventana maximizada)
+        ancho_cerrado = _lerp(self._ancho_pastilla, config.BARRA_ANCHO, b)
+        alto_cerrado = _lerp(config.PASTILLA_ALTO, config.BARRA_ALTO, b)
+        radio_pastilla = _lerp(config.PASTILLA_RADIO, config.PASTILLA_ALTO / 2, self._factor_isla())
+        radio_cerrado = _lerp(radio_pastilla, config.BARRA_ALTO / 2, b)
+        ancho = _lerp(ancho_cerrado, config.TARJETA_ANCHO, t)
+        alto = _lerp(alto_cerrado, self._alto_tarjeta, t)
         radio = _lerp(radio_cerrado, config.TARJETA_RADIO, _limitar(t))
         x = (self.width() - ancho) / 2
         return QRectF(x, self._margen_superior(), ancho, alto), radio
 
     def _forma_en(self, cuerpo: QRectF, radio: float):
         """Forma para el estado actual de la animación notch ↔ isla."""
-        return construir_forma_general(cuerpo, radio, config.OREJA * self._factor_orejas(),
-                                       radio * self._factor_isla())
+        b = self._factor_barra()
+        return construir_forma_general(cuerpo, radio, config.OREJA * self._factor_orejas() * (1 - b),
+                                       radio * max(self._factor_isla(), b))
 
     def _forma(self, inflado: float = 0.0):
         cuerpo, radio = self._cuerpo_actual()
@@ -253,10 +304,19 @@ class VentanaNotch(QWidget):
             radio += inflado
         return self._forma_en(cuerpo, radio)
 
+    def _zona_clic_barra(self) -> QPainterPath:
+        """La barrita mide 5 px: su zona de clic es bastante más grande que el dibujo."""
+        cuerpo, _ = self._cuerpo_actual()
+        zona = QPainterPath()
+        zona.addRoundedRect(QRectF(cuerpo.left() - 14, 0, cuerpo.width() + 28, cuerpo.bottom() + 8), 6, 6)
+        return zona
+
     def _zona_raton(self):
         """Zona que abre el notch al pasar el ratón (con la franja de encima en la isla,
         para que llevar el ratón al borde de la pantalla también la abra)."""
         zona = self._forma(3.0)
+        if self._factor_barra() > 0.01:
+            zona = zona.united(self._zona_clic_barra())
         cuerpo, _ = self._cuerpo_actual()
         if cuerpo.top() > 0:
             franja = QPainterPath()
@@ -305,6 +365,8 @@ class VentanaNotch(QWidget):
         dpr = self.devicePixelRatioF()
         # Se infla 2 px para que el borde suavizado que pinta Qt quede dentro de la región
         path = self._forma(2.0)
+        if self._factor_barra() > 0.01:
+            path = path.united(self._zona_clic_barra())
         poligono = path.toFillPolygon(QTransform.fromScale(dpr, dpr))
         puntos = tuple((round(pt.x()), round(pt.y())) for pt in poligono)
         if puntos == self._ultima_region:
@@ -429,6 +491,8 @@ class VentanaNotch(QWidget):
         pos = QPointF(self.mapFromGlobal(QCursor.pos()))
         # Un poco de margen hace la pastilla más fácil de "atrapar"
         dentro = self._zona_raton().contains(pos)
+        if dentro and self._barra > 0.5 and not self._abierto:
+            return  # con la barrita, el notch solo se abre con un clic (no al pasar)
         if dentro:
             self._t_cerrar.stop()
             if not self._abierto and not self._t_abrir.isActive():
@@ -677,6 +741,12 @@ class VentanaNotch(QWidget):
 
         cuerpo, radio = self._cuerpo_actual()
         forma = self._forma_en(cuerpo, radio)
+        b = self._factor_barra()
+        if b > 0.01:
+            # Píxeles casi transparentes en la zona de clic: Windows solo envía clics a
+            # píxeles que no son totalmente transparentes
+            p.fillPath(self._zona_clic_barra(), QColor(0, 0, 0, 1))
+        p.setOpacity(1 - b)  # el fondo normal se funde con el de la barrita
         if self.es_cristal and self._fondo is not None:
             p.save()
             p.setClipPath(forma)
@@ -693,9 +763,16 @@ class VentanaNotch(QWidget):
             contorno = construir_contorno(cuerpo.adjusted(0.5, 0, -0.5, -0.5), radio - 0.5,
                                           config.OREJA * self._factor_orejas())
         p.strokePath(contorno, QPen(qcolor(config.CONTORNO), 1.0))
+        p.setOpacity(1.0)
+        if b > 0.01:
+            # Barrita: clara con un borde oscuro fino, para verse sobre ventanas claras y oscuras
+            p.setOpacity(b)
+            p.fillPath(forma, qcolor(config.BARRA_COLOR))
+            p.strokePath(forma, QPen(qcolor(config.BARRA_BORDE), 1.0))
+            p.setOpacity(1.0)
 
         # La pastilla desaparece rápido al empezar a abrir
-        pintar_pastilla(p, cuerpo, self._estado, _limitar(1.0 - self._progreso * 3.5))
+        pintar_pastilla(p, cuerpo, self._estado, _limitar(1.0 - self._progreso * 3.5) * (1 - self._barra))
         p.end()
 
     # ------------------------------------------------------------------ menú

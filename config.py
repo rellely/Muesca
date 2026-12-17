@@ -42,6 +42,17 @@ ISLA_MARGEN = 4            # separación de la isla cerrada
 ISLA_MARGEN_ABIERTA = 4    # separación de la isla abierta
 ANIM_FORMA_MS = 460        # animación al cambiar entre notch e isla
 
+# Con una ventana maximizada el notch se reduce a una barrita (se abre con un clic);
+# en pantalla completa se esconde del todo.
+BARRA_CON_MAXIMIZADA = True
+OCULTAR_EN_PANTALLA_COMPLETA = True
+BARRA_ANCHO = 72
+BARRA_ALTO = 5
+BARRA_Y = 4                # separación de la barrita respecto al borde
+BARRA_COLOR = (232, 232, 237, 200)
+BARRA_BORDE = (0, 0, 0, 120)
+ANIM_BARRA_MS = 320
+
 # "Orejas": curvas cóncavas de las esquinas de arriba, que se funden con
 # el borde superior de la pantalla (como en un MacBook).
 OREJA = 9
