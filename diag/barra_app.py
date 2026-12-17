@@ -69,14 +69,17 @@ def clic_zona(zona):
 def esc():
     u32.keybd_event(0x1B, 0, 0, 0); u32.keybd_event(0x1B, 0, 2, 0)
 
-paso(4000, informe)
-paso(5000, lambda: clic_zona("red"))
-paso(7500, lambda: foto("clic_red"))
-paso(7700, esc)
-paso(9000, lambda: clic_zona("volumen"))
-paso(11500, lambda: foto("clic_volumen"))
-paso(11700, esc)
-paso(12500, lambda: print("HIJO: listo", flush=True))
+import subprocess
+subprocess.Popen(["explorer.exe", "C:\\Windows"])
+subprocess.Popen([r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "--no-first-run", "about:blank"])
+def botones():
+    from taskbar import anclados as an
+    print("HIJO: anclados", [(a.nombre, a.destino, a.aumid, a.exe_real) for a in an.listar()], flush=True)
+    for clave, b in g.barra._botones.items():
+        print("HIJO: boton", clave, "ventanas", [(v.titulo[:25], os.path.basename(v.exe), g.barra._aumid(v.hwnd)) for v in b.ventanas], flush=True)
+    foto("botones", True)
+paso(9000, botones)
+paso(9500, lambda: print("HIJO: listo", flush=True))
 for ms, f in pasos:
     QTimer.singleShot(ms, f)
 

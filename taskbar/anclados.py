@@ -19,6 +19,28 @@ class Anclado:
     nombre: str       # nombre del acceso directo, sin .lnk
     lnk: str          # ruta del .lnk (para abrirlo y sacar su icono)
     destino: str      # ejecutable al que apunta ("" si no se sabe)
+    aumid: str = ""   # AppUserModelID (identificador de app de Windows)
+    exe_real: str = ""  # nombre del .exe que abre de verdad si es un lanzador (Update.exe --processStart X.exe)
+
+    def coincide(self, ventana, aumid_ventana: str) -> bool:
+        """¿Esta ventana es de esta app anclada? (mismo criterio que Windows, más algunos atajos)"""
+        if self.aumid and aumid_ventana and self.aumid.lower() == aumid_ventana.lower():
+            return True
+        if not ventana.exe:
+            return False
+        exe = normalizar(ventana.exe)
+        if self.destino and normalizar(self.destino) == exe:
+            return True
+        nombre = os.path.basename(exe)
+        if self.exe_real and self.exe_real.lower() == nombre:
+            return True
+        if self.destino and os.path.basename(normalizar(self.destino)) == nombre:
+            return True
+        return self.aumid.lower() == "microsoft.windows.explorer" and nombre == "explorer.exe"
+
+
+def normalizar(ruta: str) -> str:
+    return os.path.normcase(os.path.normpath(os.path.expandvars(ruta))) if ruta else ""
 
 
 def carpeta() -> Path:
@@ -70,5 +92,20 @@ def listar() -> list[Anclado]:
         return []
     anclados = []
     for lnk in sorted(c.glob("*.lnk"), key=lambda p: p.stat().st_mtime):
-        anclados.append(Anclado(lnk.stem, str(lnk), destino_lnk(str(lnk))))
+        destino, aumid, args = destino_lnk(str(lnk)), "", ""
+        if os.name == "nt":
+            try:
+                from taskbar import propiedades
+                aumid, destino_shell, args = propiedades.datos_lnk(str(lnk))
+                if not destino and destino_shell and os.path.isabs(destino_shell):
+                    destino = destino_shell
+            except OSError:
+                pass
+        exe_real = ""
+        partes = args.split()
+        if "--processStart" in partes:  # lanzadores tipo Squirrel (Discord, Slack...)
+            i = partes.index("--processStart")
+            if i + 1 < len(partes):
+                exe_real = partes[i + 1].strip('"').lower()
+        anclados.append(Anclado(lnk.stem, str(lnk), destino, aumid, exe_real))
     return anclados

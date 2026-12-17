@@ -134,6 +134,8 @@ class VentanaBarra(QWidget):
         self._botones: dict[str, BotonApp] = {}
         self._orden: list[str] = []        # orden estable de las apps no ancladas
         self._anclados = anclados.listar()
+        self._marca_anclados = 0.0
+        self._aumids: dict[int, str] = {}  # AppUserModelID de cada ventana (en caché)
 
         # Fondo: color sólido o cristal (igual que el notch)
         self._fondo: QPixmap | None = None
@@ -260,15 +262,31 @@ class VentanaBarra(QWidget):
     # ------------------------------------------------------------------ apps
     def refrescar(self) -> None:
         """Agrupar las ventanas abiertas por programa y actualizar los botones."""
+        # Si se ancla o desancla algo en Windows, volver a leer los anclados
+        try:
+            marca = anclados.carpeta().stat().st_mtime
+        except OSError:
+            marca = 0
+        if marca != self._marca_anclados:
+            self._marca_anclados = marca
+            self._anclados = anclados.listar()
         abiertas = ventanas.listar()
         activa = ventanas.activa()
         grupos: dict[str, list] = {}
+        claves_ancladas = [a.lnk.lower() for a in self._anclados]
         for v in abiertas:
-            clave = (v.exe or f"hwnd:{v.hwnd}").lower()
+            # Primero, ¿es de una app anclada? Entonces va en su botón
+            aumid = self._aumid(v.hwnd)
+            anclado = next((a for a in self._anclados if a.coincide(v, aumid)), None)
+            if anclado is not None:
+                clave = anclado.lnk.lower()
+            elif aumid:
+                clave = "aumid:" + aumid.lower()  # ventanas de la misma app aunque cambie el .exe
+            else:
+                clave = (v.exe or f"hwnd:{v.hwnd}").lower()
             grupos.setdefault(clave, []).append(v)
-        claves_ancladas = []
-        for a in self._anclados:
-            claves_ancladas.append((a.destino or a.lnk).lower())
+        vivas = {v.hwnd for v in abiertas}
+        self._aumids = {h: a for h, a in self._aumids.items() if h in vivas}
         for clave in grupos:
             if clave not in self._orden and clave not in claves_ancladas:
                 self._orden.append(clave)
@@ -282,12 +300,21 @@ class VentanaBarra(QWidget):
             boton.activa = any(v.hwnd == activa for v in boton.ventanas)
             boton.update()
 
+    def _aumid(self, hwnd: int) -> str:
+        if hwnd not in self._aumids:
+            from taskbar import propiedades
+            try:
+                self._aumids[hwnd] = propiedades.aumid_ventana(hwnd)
+            except OSError:
+                self._aumids[hwnd] = ""
+        return self._aumids[hwnd]
+
     def _reconstruir(self, claves: list[str], grupos: dict) -> None:
         viejos = self._botones
         self._botones = {}
         while self._apps_lay.count():
             self._apps_lay.takeAt(0)
-        por_clave = {(a.destino or a.lnk).lower(): a for a in self._anclados}
+        por_clave = {a.lnk.lower(): a for a in self._anclados}
         for clave in claves:
             boton = viejos.pop(clave, None)
             if boton is None:
