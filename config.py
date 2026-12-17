@@ -52,6 +52,7 @@ BARRA_Y = 4                # separación de la barrita respecto al borde
 BARRA_COLOR = (232, 232, 237, 200)
 BARRA_BORDE = (0, 0, 0, 120)
 ANIM_BARRA_MS = 320
+BARRA_VOLVER_MS = 4000     # con la pastilla desplegada desde la barrita: vuelve a barrita tras 4 s sin ratón
 
 # "Orejas": curvas cóncavas de las esquinas de arriba, que se funden con
 # el borde superior de la pantalla (como en un MacBook).

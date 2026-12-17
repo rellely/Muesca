@@ -65,6 +65,8 @@ class VentanaNotch(QWidget):
         self._progreso = 0.0
         self._isla = 1.0 if config.FORMA == "isla" else 0.0   # 0 = notch, 1 = isla dinámica
         self._barra = 0.0      # 0 = pastilla normal, 1 = barrita (ventana maximizada)
+        self._en_maximizada = False      # hay una ventana maximizada en el monitor del notch
+        self._pastilla_revelada = False  # 1.er clic en la barrita: se ve la pastilla
         self._abierto = False          # estado objetivo (hacia dónde anima)
         self._menu_abierto = False
         self._ultima_region = None
@@ -100,6 +102,7 @@ class VentanaNotch(QWidget):
         # Retardos de apertura y cierre
         self._t_abrir = self._temporizador(config.RETARDO_ABRIR_MS, self.abrir, unico=True)
         self._t_cerrar = self._temporizador(config.RETARDO_CERRAR_MS, self.cerrar, unico=True)
+        self._t_volver_barra = self._temporizador(config.BARRA_VOLVER_MS, self._volver_a_barra, unico=True)
 
         # Temporizadores periódicos
         self._temporizador(config.SONDEO_RATON_MS, self._sondear_raton).start()
@@ -250,17 +253,32 @@ class VentanaNotch(QWidget):
         if not self.isVisible():
             self.show()
             win32.forzar_encima(self._hwnd)
-        destino = 1.0 if estado == ventana_activa.MAXIMIZADA and config.BARRA_CON_MAXIMIZADA else 0.0
+        self._en_maximizada = estado == ventana_activa.MAXIMIZADA and config.BARRA_CON_MAXIMIZADA
+        self._pastilla_revelada = False
+        self._t_volver_barra.stop()
+        self._animar_barra(1.0 if self._en_maximizada else 0.0)
+
+    def _animar_barra(self, destino: float) -> None:
         if destino != self._anim_barra.endValue() or self._anim_barra.state() != QPropertyAnimation.State.Running:
             self._anim_barra.stop()
             self._anim_barra.setStartValue(self._barra)
             self._anim_barra.setEndValue(destino)
             self._anim_barra.start()
 
+    def _volver_a_barra(self) -> None:
+        """Sin segundo clic y con el ratón fuera 4 s: la pastilla vuelve a ser barrita."""
+        if self._en_maximizada and not self._abierto:
+            self._pastilla_revelada = False
+            self._animar_barra(1.0)
+
     def mousePressEvent(self, e):
-        # Con la barrita, un clic abre el notch
-        if e.button() == Qt.MouseButton.LeftButton and self._barra > 0.5 and not self._abierto:
-            self.abrir()
+        # Con una ventana maximizada: 1.er clic = pastilla, 2.º clic = notch completo
+        if e.button() == Qt.MouseButton.LeftButton and self._en_maximizada and not self._abierto:
+            if not self._pastilla_revelada:
+                self._pastilla_revelada = True
+                self._animar_barra(0.0)
+            else:
+                self.abrir()
             return
         super().mousePressEvent(e)
 
@@ -491,8 +509,16 @@ class VentanaNotch(QWidget):
         pos = QPointF(self.mapFromGlobal(QCursor.pos()))
         # Un poco de margen hace la pastilla más fácil de "atrapar"
         dentro = self._zona_raton().contains(pos)
-        if dentro and self._barra > 0.5 and not self._abierto:
-            return  # con la barrita, el notch solo se abre con un clic (no al pasar)
+        if self._en_maximizada and not self._abierto:
+            # Con una ventana maximizada solo se abre con clics (no al pasar el ratón).
+            # Si la pastilla está desplegada, vuelve a barrita tras 4 s con el ratón fuera.
+            self._t_abrir.stop()
+            if self._pastilla_revelada:
+                if dentro:
+                    self._t_volver_barra.stop()
+                elif not self._t_volver_barra.isActive():
+                    self._t_volver_barra.start()
+            return
         if dentro:
             self._t_cerrar.stop()
             if not self._abierto and not self._t_abrir.isActive():
