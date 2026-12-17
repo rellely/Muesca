@@ -101,6 +101,13 @@ def raton(x, y):
 def activar_bloc():
     ventanas.activar(bloc_h())
 
+def espiar():
+    import traceback as tb
+    an = g.barra._anim_ocultar
+    an.stateChanged.connect(lambda nuevo, viejo: print("HIJO: anim", int(viejo.value) if hasattr(viejo, "value") else viejo, "->", int(nuevo.value) if hasattr(nuevo, "value") else nuevo,
+                                                       "valor", round(g.barra._oculta, 3), "fin", an.endValue(), "dur", an.duration(),
+                                                       "|", " < ".join(f"{x.name}:{x.lineno}" for x in tb.extract_stack()[-6:-1]), flush=True))
+paso(4400, espiar)
 paso(4500, lambda: raton(100, 100))
 paso(5000, lambda: estado_barra("ventana normal"))
 paso(5200, lambda: (u32.ShowWindow(bloc_h(), 3), activar_bloc()))   # SW_MAXIMIZE
