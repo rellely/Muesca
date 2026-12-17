@@ -231,3 +231,6 @@ diag/                pruebas que se ejecutan en Windows con GitHub Actions
 - ~~8. Móvil (envío de archivos y PC Deck)~~ (omitida)
 - ~~9. Extras: cajón web, agentes de IA, streams y OBS~~ (omitida)
 - [x] 10. Arranque con Windows, menú Inicio e icono (sin `.exe`: ver *Decisiones técnicas*)
+
+
+Este código es libre por completo pero a poder ser si se modifica este código mostrar los créditos, muchas gracias.
