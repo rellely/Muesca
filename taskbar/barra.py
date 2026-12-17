@@ -224,9 +224,21 @@ class VentanaBarra(QWidget):
         self._aplicar_region()
         self.update()
 
+    @staticmethod
+    def _suave(x: float) -> float:
+        """Igual que en el notch: cada mitad de la animación arranca y frena suave."""
+        x = max(0.0, min(1.0, x))
+        return x * x * (3 - 2 * x)
+
+    def _factor_isla(self) -> float:
+        return self._suave(1.0 - 2.0 * self._unida)
+
+    def _factor_orejas(self) -> float:
+        return self._suave(2.0 * self._unida - 1.0)
+
     def _hueco_abajo(self) -> float:
         """Separación respecto al borde de abajo: MARGEN en isla, 0 al estar unida."""
-        return MARGEN * max(0.0, 1.0 - 2.0 * self._unida)
+        return MARGEN * self._factor_isla()
 
     def _rect_pastilla(self) -> QRectF:
         alto = self.height() - MARGEN - self._hueco_abajo()
@@ -236,13 +248,12 @@ class VentanaBarra(QWidget):
         """Isla: rectángulo redondeado. Unida: como el notch pero al revés (esquinas
         redondeadas arriba y orejas cóncavas que se funden con el borde de abajo).
         La transición primero cuadra las esquinas de abajo y luego saca las orejas."""
-        t = self._unida
         r = self._rect_pastilla()
         alto_total = float(self.height())
         # Se construye como si el borde de la pantalla estuviera arriba y luego se refleja
         cuerpo = QRectF(r.left(), self._hueco_abajo(), r.width(), r.height())
-        radio_borde = RADIO * max(0.0, 1.0 - 2.0 * t)
-        oreja = config.OREJA * max(0.0, 2.0 * t - 1.0)
+        radio_borde = RADIO * self._factor_isla()
+        oreja = config.OREJA * self._factor_orejas()
         camino = construir_forma_general(cuerpo, RADIO, oreja, radio_borde)
         return QTransform(1, 0, 0, -1, 0, alto_total).map(camino)
 
