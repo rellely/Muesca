@@ -63,7 +63,8 @@ def main() -> int:
     if sys.platform == "win32" and config.MOTOR_LETRAS == "freetype" and "QT_QPA_PLATFORM" not in os.environ:
         # Mismo motor de letras que en Linux (opción del complemento de Windows de Qt)
         os.environ["QT_QPA_PLATFORM"] = "windows:fontengine=freetype"
-    logging.info("Arrancando con Python %s (%s)", sys.version.split()[0], sys.executable)
+    logging.info("Arrancando %s %s con Python %s (%s)", config.NOMBRE_APP, config.VERSION,
+                 sys.version.split()[0], sys.executable)
     from services import integracion
     integracion.fijar_identidad()  # nombre e icono propios en Windows (no "Python")
     app = QApplication(sys.argv)

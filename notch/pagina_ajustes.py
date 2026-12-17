@@ -456,6 +456,10 @@ class SeccionSistema(QWidget):
         lay.setContentsMargins(0, 0, 6, 4)
         lay.setSpacing(8)
         lay.addWidget(_titulo("Sistema"))
+        version = QLabel(f"{config.NOMBRE_APP} {config.VERSION}")
+        version.setFont(fuentes.fuente(11))
+        version.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
+        lay.addWidget(version)
         self._fila = FilaInterruptor("arrancar_con_windows", "Abrir al iniciar Windows",
                                      "Muesca se abre sola al encender", "encendido",
                                      lambda _c: bool(ajustes.servicio().get("arrancar_con_windows")),

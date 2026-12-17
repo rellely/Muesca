@@ -1,11 +1,13 @@
 # Compila Muesca.exe en Windows con PyInstaller en cada push y lo publica:
 #   main      -> Releases, versión "ultima"  (enlace fijo de descarga)
 #   claude/** -> Releases, versión "prueba"  (preversión, para probar antes de main)
+#   etiqueta vX.Y -> Releases, "Muesca X.Y" (versión numerada)
 name: Compilar .exe
 
 on:
   push:
     branches: ["main", "claude/**"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -101,7 +103,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_REF_NAME" = "main" ]; then
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            ETIQUETA="$GITHUB_REF_NAME"; TITULO="Muesca ${GITHUB_REF_NAME#v}"; EXTRA="--latest"
+          elif [ "$GITHUB_REF_NAME" = "main" ]; then
             ETIQUETA=ultima; TITULO="Muesca (última versión)"; EXTRA=""
           else
             ETIQUETA=prueba; TITULO="Muesca (versión de prueba)"; EXTRA="--prerelease"
