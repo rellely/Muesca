@@ -92,6 +92,22 @@ def abrir_menu_sonido() -> None:
         subprocess.Popen(["sndvol.exe", "-f", str((y << 16) | x)], creationflags=0x08000000)  # sin consola
 
 
+def _arrancar(anim: QVariantAnimation, inicio: float, fin: float, ms: int | None = None, curva=None) -> None:
+    """(Re)empezar una animación desde donde está. Ojo: al cambiar sus valores Qt
+    emite valueChanged con el valor final, lo que hacía saltar la barra al final
+    sin animar; por eso se configuran con las señales bloqueadas."""
+    anim.stop()
+    anim.blockSignals(True)
+    anim.setStartValue(float(inicio))
+    anim.setEndValue(float(fin))
+    if ms is not None:
+        anim.setDuration(ms)
+    if curva is not None:
+        anim.setEasingCurve(curva)
+    anim.blockSignals(False)
+    anim.start()
+
+
 class VentanaBarra(QWidget):
     abrir_controles = Signal()
 
@@ -229,10 +245,7 @@ class VentanaBarra(QWidget):
             return
         if abs(destino - self._ancho) < 0.5:
             return
-        self._anim.stop()
-        self._anim.setStartValue(self._ancho)
-        self._anim.setEndValue(destino)
-        self._anim.start()
+        _arrancar(self._anim, self._ancho, destino)
 
     def _al_ancho(self, valor) -> None:
         self._ancho = float(valor)
@@ -298,12 +311,9 @@ class VentanaBarra(QWidget):
         self._animar_oculta(1.0, config.BARRA_ESCONDER_MS, curva)
 
     def _animar_oculta(self, destino: float, ms: int, curva) -> None:
-        self._anim_ocultar.stop()
-        self._anim_ocultar.setStartValue(self._oculta)
-        self._anim_ocultar.setEndValue(destino)
-        self._anim_ocultar.setDuration(max(120, round(ms * min(1.0, abs(destino - self._oculta)))))
-        self._anim_ocultar.setEasingCurve(curva)
-        self._anim_ocultar.start()
+        # Si estaba a medias, dura en proporción a lo que le falta
+        duracion = max(160, round(ms * min(1.0, abs(destino - self._oculta))))
+        _arrancar(self._anim_ocultar, self._oculta, destino, duracion, curva)
 
     def _al_ocultar(self, valor) -> None:
         self._oculta = float(valor)
@@ -358,10 +368,7 @@ class VentanaBarra(QWidget):
     def _al_cambiar_ajuste(self, clave: str) -> None:
         """Mismos colores y fondo que el notch, y forma elegida en Configuración > Barra."""
         if clave == "barra_forma":
-            self._anim_forma.stop()
-            self._anim_forma.setStartValue(self._unida)
-            self._anim_forma.setEndValue(1.0 if config.BARRA_FORMA == "unida" else 0.0)
-            self._anim_forma.start()
+            _arrancar(self._anim_forma, self._unida, 1.0 if config.BARRA_FORMA == "unida" else 0.0)
         elif clave == "fondo":
             quiere_cristal = config.MODO_FONDO == "auto"
             if quiere_cristal and self._hilo is None:
