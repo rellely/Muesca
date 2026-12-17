@@ -53,4 +53,7 @@ def main() -> None:
 if __name__ == "__main__":
     main()
     if sys.stdout is not None and sys.stdin is not None and sys.stdin.isatty():
-        input("Pulsa Intro para cerrar...")
+        try:
+            input("Pulsa Intro para cerrar...")
+        except EOFError:
+            pass

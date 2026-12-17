@@ -27,9 +27,54 @@ def icono_de(ruta: str, lado_fisico: int) -> QImage | None:
     if clave not in _iconos:
         if _proveedor is None:
             _proveedor = QFileIconProvider()
-        img = _proveedor.icon(QFileInfo(ruta)).pixmap(QSize(lado_fisico, lado_fisico)).toImage()
+        img = _icono_sin_flecha(ruta, lado_fisico) if ruta.lower().endswith(".lnk") else None
+        if img is None:
+            img = _proveedor.icon(QFileInfo(ruta)).pixmap(QSize(lado_fisico, lado_fisico)).toImage()
         _iconos[clave] = img if not img.isNull() else None
     return _iconos[clave]
+
+
+def _icono_sin_flecha(ruta: str, lado_fisico: int) -> QImage | None:
+    """Icono de un acceso directo sin la flechita: índice en la lista de iconos del
+    sistema (SHGetFileInfo) y se pide a esa lista (48 px) sin superposiciones."""
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEINFOW(ctypes.Structure):
+        _fields_ = [("hIcon", wintypes.HANDLE), ("iIcon", ctypes.c_int), ("dwAttributes", wintypes.DWORD),
+                    ("szDisplayName", ctypes.c_wchar * 260), ("szTypeName", ctypes.c_wchar * 80)]
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+
+    try:
+        shell32 = ctypes.windll.shell32
+        info = SHFILEINFOW()
+        shell32.SHGetFileInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p, wintypes.UINT, wintypes.UINT]
+        shell32.SHGetFileInfoW.restype = ctypes.c_size_t
+        if not shell32.SHGetFileInfoW(ruta, 0, ctypes.byref(info), ctypes.sizeof(info), 0x4000):  # SYSICONINDEX
+            return None
+        iid = GUID(0x46EB5926, 0x582E, 0x4017, (ctypes.c_ubyte * 8)(0x9F, 0xDF, 0xE8, 0x99, 0x8D, 0xAA, 0x09, 0x50))
+        lista = ctypes.c_void_p()
+        shell32.SHGetImageList.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
+        if shell32.SHGetImageList(2, ctypes.byref(iid), ctypes.byref(lista)) != 0:  # SHIL_EXTRALARGE
+            return None
+        vtabla = ctypes.cast(lista, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        get_icon = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_int, wintypes.UINT,
+                                      ctypes.POINTER(wintypes.HANDLE))(vtabla[10])
+        hicon = wintypes.HANDLE()
+        if get_icon(lista, info.iIcon, 0x1, ctypes.byref(hicon)) != 0 or not hicon.value:  # ILD_TRANSPARENT
+            return None
+        try:
+            img = QImage.fromHICON(hicon.value)
+        finally:
+            ctypes.windll.user32.DestroyIcon(hicon)
+        if img.isNull():
+            return None
+        return img.scaled(lado_fisico, lado_fisico, Qt.AspectRatioMode.KeepAspectRatio,
+                          Qt.TransformationMode.SmoothTransformation)
+    except Exception:  # noqa: BLE001 - si algo falla, el icono normal (con flecha)
+        return None
 
 
 class _Boton(QWidget):
