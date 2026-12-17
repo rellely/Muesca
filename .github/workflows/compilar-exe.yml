@@ -66,6 +66,27 @@ jobs:
           $r = Start-Process -FilePath "dist\Muesca\Muesca.exe" -ArgumentList "--restaurar-barra" -PassThru -Wait
           Write-Host "--restaurar-barra terminó con $($r.ExitCode)"
 
+      - name: Prueba de la barra de tareas con el .exe (vigilante incluido)
+        shell: pwsh
+        run: |
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);'
+          function Barra { [W.U]::IsWindowVisible([W.U]::FindWindow("Shell_TrayWnd", $null)) }
+          $aj = "$env:LOCALAPPDATA\Muesca\ajustes.json"
+          $datos = Get-Content $aj -Raw | ConvertFrom-Json
+          $datos.barra_tareas = $true
+          $datos | ConvertTo-Json | Set-Content $aj -Encoding utf8
+          Write-Host "Barra de Windows antes: $(Barra)"
+          $p = Start-Process -FilePath "dist\Muesca\Muesca.exe" -PassThru
+          Start-Sleep -Seconds 12
+          Write-Host "Con la barra de Muesca: barra de Windows visible = $(Barra)"
+          $vig = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*Muesca.exe*--vigilante*' }
+          Write-Host "Vigilantes: $($vig.Count)"
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 5
+          $vuelve = Barra
+          Write-Host "Tras matar Muesca.exe: barra de Windows visible = $vuelve"
+          if (-not $vuelve) { Write-Host "El vigilante no la restauró"; & "dist\Muesca\Muesca.exe" --emergencia-barra; exit 1 }
+
       - name: Empaquetar en .zip
         shell: pwsh
         run: Compress-Archive -Path "dist\Muesca" -DestinationPath "Muesca-windows.zip"
