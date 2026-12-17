@@ -33,9 +33,11 @@ el mismo estilo). Python 3 + PySide6, código y diseño propios.
 
 ## Qué hace
 
-El notch es una pastilla pegada arriba con la hora, la batería y los
+El notch es una pastilla arriba en el centro con la hora, la batería y los
 indicadores activos (música, temporizador, micrófono, llamada,
-concentración). Al pasar el ratón se abre en una tarjeta con pestañas:
+concentración). Puede ir **colgando del borde** (como un notch) o
+**flotando** (isla dinámica). Al pasar el ratón se abre en una tarjeta con
+pestañas:
 
 | Pestaña | Contenido |
 |---|---|
@@ -49,11 +51,26 @@ concentración). Al pasar el ratón se abre en una tarjeta con pestañas:
 | **Bandeja** | Arrastra archivos al notch para guardarlos y sácalos arrastrando a cualquier carpeta o app. |
 | **Configuración** ⚙ | Ver abajo. |
 
+### Según la ventana que estés usando
+
+| Ventana activa (en el monitor del notch) | El notch… |
+|---|---|
+| Normal, escritorio o ninguna | se ve como siempre y se abre al pasar el ratón |
+| **Maximizada** | se reduce a una **barrita** discreta. **1.er clic**: se despliega la pastilla (hora e iconos). **2.º clic**: se abre el notch completo. Sin 2.º clic, vuelve a barrita tras **4 s** sin el ratón encima |
+| **Pantalla completa** (vídeo, juego, F11) | **desaparece** hasta que sales de pantalla completa |
+
+Los cambios de estado van animados. El menú Inicio, Alt+Tab o el propio
+notch no lo hacen parpadear, y una ventana maximizada en otro monitor no
+le afecta.
+
 ## Configuración (engranaje)
 
 Todo lo que elijas se guarda en `%LOCALAPPDATA%\Muesca\ajustes.json`.
 
 - **Estilo**
+  - *Forma*: **Colgando** (pegado al borde, con las esquinas curvadas hacia
+    él) o **Isla dinámica** (pastilla flotante a 4 px del borde, con las
+    cuatro esquinas redondeadas). El cambio entre las dos va animado.
   - *Color* del notch: Cristal (desenfoque en tiempo real), Negro, Grafito,
     Azul noche, Berenjena o Bosque. Se aplica al momento.
   - *Letra*: grosor (Normal / Gruesa) y dibujo (Suave / Windows). Necesita
@@ -68,6 +85,9 @@ Otros valores de partida están en `config.py` (sin pantalla de ajustes):
 - `CLIMA_CIUDAD`, `CLIMA_LATITUD`, `CLIMA_LONGITUD`: ubicación del clima.
 - `RELOJ_MUNDIAL`: ciudades del reloj mundial.
 - `TEMPORIZADOR_RAPIDOS`: duraciones rápidas del temporizador.
+- `BARRA_CON_MAXIMIZADA`, `OCULTAR_EN_PANTALLA_COMPLETA`, `BARRA_VOLVER_MS`
+  y el tamaño y color de la barrita.
+- `ISLA_MARGEN` / `ISLA_MARGEN_ABIERTA`: separación de la isla dinámica.
 - `MODO_NOCHE_INTENSIDAD`, `NOTIFICACION_MS`, medidas y tiempos de animación.
 
 ## Datos y privacidad
@@ -128,7 +148,8 @@ diag/                pruebas que se ejecutan en Windows con GitHub Actions
 - [x] 3. Widgets y recordatorios
 - [x] 4. Portapapeles y bandeja de archivos
 - [x] 5. Controles rápidos, micrófono y notificaciones
-- [x] Extra: menú de configuración (estilo, apartados y widgets)
+- [x] Extra: menú de configuración (forma, color, letra, apartados y widgets)
+- [x] Extra: barrita con ventanas maximizadas y escondido en pantalla completa
 - [ ] 6. Barra de tareas
 - [ ] 7. Modo juego
 - [ ] 8. Móvil (envío de archivos y PC Deck)
