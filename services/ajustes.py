@@ -105,6 +105,7 @@ def aplicar_a_config(srv: "ServicioAjustes | None" = None) -> None:
     if color is not None:
         config.FONDO_SOLIDO = (*color, 255)
     config.FORMA = "isla" if v["forma"] == "isla" else "notch"
+    config.BARRA_FORMA = "unida" if v["barra_forma"] == "unida" else "isla"
     config.LETRA_MAS_GRUESA = bool(v["letra_gruesa"])
     config.MOTOR_LETRAS = v["motor_letras"]
 
