@@ -122,7 +122,7 @@ class SeccionMusica(QWidget):
         if e is None or self.barra.arrastrando:
             return
         pos = e.posicion_actual()
-        self.barra.set_valores(pos, e.duracion, e.puede_buscar)
+        self.barra.set_valores(pos, e.duracion, e.puede_buscar, e.reproduciendo)
         self._pintar_tiempos(pos)
 
     def _pintar_tiempos(self, pos: float) -> None:
