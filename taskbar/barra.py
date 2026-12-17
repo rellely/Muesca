@@ -561,15 +561,25 @@ class VentanaBarra(QWidget):
         # Si estaba el menú Inicio delante, la app no estaba a la vista: traerla, no minimizarla
         delante = ventanas.activa()
         if not indices or habia_menu or (delante != activa and self._es_del_sistema(delante or 0)):
-            destino = boton.ventanas[indices[0] if indices else 0].hwnd
-            ventanas.activar(destino)
-            log.info("Activar %s: %s", boton.nombre, "ok" if ventanas.activa() == destino else
-                     f"no (delante: {os.path.basename(ventanas.ruta_exe(ventanas.pid_de(ventanas.activa())))})")
+            self._activar_insistiendo(boton.ventanas[indices[0] if indices else 0].hwnd, boton.nombre)
         elif len(boton.ventanas) == 1:
             ventanas.minimizar(activa)
         else:  # varias ventanas: pasar a la siguiente
             ventanas.activar(boton.ventanas[(indices[0] + 1) % len(boton.ventanas)].hwnd)
         QTimer.singleShot(150, self.refrescar)
+
+    def _activar_insistiendo(self, hwnd: int, nombre: str, intento: int = 0) -> None:
+        """Traer una ventana delante. Justo al cerrarse el menú Inicio, Windows pasa un
+        momento sin ventana activa y rechaza el cambio: se reintenta unas cuantas veces."""
+        ventanas.activar(hwnd)
+        if ventanas.activa() == hwnd:
+            if intento:
+                log.info("Activar %s: ok al intento %d", nombre, intento + 1)
+            return
+        if intento < 8:
+            QTimer.singleShot(70, lambda: self._activar_insistiendo(hwnd, nombre, intento + 1))
+        else:
+            log.warning("No se pudo traer delante %s", nombre)
 
     def _abrir_nueva(self, boton: BotonApp) -> None:
         destino = getattr(boton, "lnk", None) or boton.ruta_icono
