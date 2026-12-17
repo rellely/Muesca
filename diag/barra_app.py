@@ -104,9 +104,12 @@ def activar_bloc():
 paso(4500, lambda: raton(100, 100))
 paso(5000, lambda: estado_barra("ventana normal"))
 paso(5200, lambda: (u32.ShowWindow(bloc_h(), 3), activar_bloc()))   # SW_MAXIMIZE
-paso(5450, lambda: foto("escondiendose", True))
+for k, ms in enumerate((5260, 5330, 5400, 5470, 5540, 5610)):
+    paso(ms, lambda k=k: (foto(f"esc{k}", True), print(f"HIJO: esc{k} oculta={g.barra._oculta:.2f} opac={g.barra.windowOpacity():.2f}", flush=True)))
 paso(6500, lambda: (estado_barra("maximizada"), foto("maximizada", True)))
 paso(7000, lambda: raton(512, 767))                                  # ratón al borde de abajo
+for k, ms in enumerate((7120, 7190, 7260, 7330, 7400, 7470)):
+    paso(ms, lambda k=k: (foto(f"sal{k}", True), print(f"HIJO: sal{k} oculta={g.barra._oculta:.2f}", flush=True)))
 paso(7600, lambda: (estado_barra("raton abajo"), foto("asomada", True)))
 paso(8000, lambda: raton(512, 300))                                  # se aleja
 paso(9300, lambda: estado_barra("raton lejos"))

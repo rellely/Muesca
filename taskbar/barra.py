@@ -279,26 +279,36 @@ class VentanaBarra(QWidget):
                 self._raton.stop()  # pantalla completa: no sale con el ratón
 
     def _mostrar(self) -> None:
-        if self._oculta <= 0.0 and self.isVisible():
+        if self._oculta <= 0.0 and self.isVisible() and self._anim_ocultar.state() != QVariantAnimation.State.Running:
             return
+        if self._anim_ocultar.state() == QVariantAnimation.State.Running and self._anim_ocultar.endValue() == 0.0:
+            return  # ya está saliendo
         self.show()
-        self._animar_oculta(0.0, 280, QEasingCurve.Type.OutCubic)
+        curva = QEasingCurve(QEasingCurve.Type.OutBack)  # sube, se pasa un poco y se asienta
+        curva.setOvershoot(config.BARRA_REBOTE)
+        self._animar_oculta(0.0, config.BARRA_MOSTRAR_MS, curva)
 
     def _esconder(self) -> None:
-        if self._oculta >= 1.0 or QApplication.activePopupWidget() is not None:
+        if (self._oculta >= 1.0 and not self.isVisible()) or QApplication.activePopupWidget() is not None:
             return
-        self._animar_oculta(1.0, 240, QEasingCurve.Type.InCubic)
+        if self._anim_ocultar.state() == QVariantAnimation.State.Running and self._anim_ocultar.endValue() == 1.0:
+            return  # ya se está escondiendo
+        curva = QEasingCurve(QEasingCurve.Type.InBack)  # coge impulso hacia arriba y baja
+        curva.setOvershoot(config.BARRA_REBOTE)
+        self._animar_oculta(1.0, config.BARRA_ESCONDER_MS, curva)
 
     def _animar_oculta(self, destino: float, ms: int, curva) -> None:
         self._anim_ocultar.stop()
         self._anim_ocultar.setStartValue(self._oculta)
         self._anim_ocultar.setEndValue(destino)
-        self._anim_ocultar.setDuration(round(ms * abs(destino - self._oculta)) or 1)
+        self._anim_ocultar.setDuration(max(120, round(ms * min(1.0, abs(destino - self._oculta)))))
         self._anim_ocultar.setEasingCurve(curva)
         self._anim_ocultar.start()
 
     def _al_ocultar(self, valor) -> None:
         self._oculta = float(valor)
+        # Además de deslizarse, se funde al bajar (y aparece fundiéndose al subir)
+        self.setWindowOpacity(1.0 - 0.9 * self._suave(self._oculta))
         self._al_ancho(self._ancho)
 
     def _fin_ocultar(self) -> None:
