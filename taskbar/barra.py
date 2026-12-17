@@ -329,17 +329,20 @@ class VentanaBarra(QWidget):
         if self._oculta >= 1.0:
             self.hide()  # del todo fuera: que no reciba clics ni gaste en pintarse
 
-    def _menu_del_sistema_abierto(self) -> bool:
-        """¿Está delante el menú Inicio, el buscador o un panel del sistema?
-        (Tecla Windows, Win+S... La barra de Windows también sale entonces.)"""
-        h = ventanas.activa()
-        if not h:
-            return False
+    def _es_del_sistema(self, h: int) -> bool:
+        """¿Es una ventana del menú Inicio, el buscador o un panel del sistema?"""
         if h not in self._exes_sistema:
             if len(self._exes_sistema) > 200:
                 self._exes_sistema.clear()
             self._exes_sistema[h] = os.path.basename(ventanas.ruta_exe(ventanas.pid_de(h))).lower() in PROCESOS_MENU
         return self._exes_sistema[h]
+
+    def _menu_del_sistema_abierto(self) -> bool:
+        """¿Está delante (y a la vista) el menú Inicio, el buscador o un panel del
+        sistema? Ojo: al cerrarse, Windows a veces lo deja como ventana activa
+        pero camuflado; eso no cuenta como abierto."""
+        h = ventanas.activa()
+        return bool(h) and self._es_del_sistema(h) and not ventanas.oculta_por_dwm(h)
 
     def _vigilar_raton(self) -> None:
         """Escondida por una ventana maximizada: el ratón en el borde de abajo (o
@@ -457,8 +460,8 @@ class VentanaBarra(QWidget):
     def _activa(self) -> int:
         """Ventana activa sin contar las de Muesca (barra, notch, menús)."""
         h = ventanas.activa()
-        if h and ventanas.pid_de(h) != os.getpid():
-            self._ultima_activa = h
+        if h and ventanas.pid_de(h) != os.getpid() and not self._es_del_sistema(h):
+            self._ultima_activa = h  # el menú Inicio y similares no cuentan: se recuerda la app de antes
         elif self._ultima_activa and not ventanas.es_visible_y_normal(self._ultima_activa):
             self._ultima_activa = 0
         return self._ultima_activa
@@ -529,8 +532,8 @@ class VentanaBarra(QWidget):
                     v = grupos[clave][0]
                     boton = BotonApp(clave, nombre_app(v.exe, v.titulo), v.exe)
                     boton.lnk = None
-                boton.pulsado.connect(lambda b=boton: self._tras_cerrar_menu(lambda: self._clic(b)))
-                boton.pulsado_medio.connect(lambda b=boton: self._tras_cerrar_menu(lambda: self._abrir_nueva(b)))
+                boton.pulsado.connect(lambda b=boton: self._tras_cerrar_menu(lambda menu: self._clic(b, menu)))
+                boton.pulsado_medio.connect(lambda b=boton: self._tras_cerrar_menu(lambda _m: self._abrir_nueva(b)))
                 boton.pulsado_derecho.connect(lambda b=boton: self._menu(b))
             self._apps_lay.addWidget(boton)
             self._botones[clave] = boton
@@ -543,20 +546,25 @@ class VentanaBarra(QWidget):
         """Si está abierto el menú Inicio o el buscador, cerrarlo primero (la barra no
         coge el foco al pulsarla, así que no se cierra solo) y luego hacer la acción."""
         if self._menu_del_sistema_abierto():
-            self._exes_sistema.clear()
+            log.info("Clic con el menú del sistema abierto: se cierra primero")
             ventanas.cerrar_menu_sistema()
-            QTimer.singleShot(150, accion)
+            QTimer.singleShot(150, lambda: accion(True))
         else:
-            accion()
+            accion(False)
 
-    def _clic(self, boton: BotonApp) -> None:
+    def _clic(self, boton: BotonApp, habia_menu: bool = False) -> None:
         if not boton.ventanas:
             self._abrir_nueva(boton)
             return
         activa = self._activa()
         indices = [i for i, v in enumerate(boton.ventanas) if v.hwnd == activa]
-        if not indices:
-            ventanas.activar(boton.ventanas[0].hwnd)
+        # Si estaba el menú Inicio delante, la app no estaba a la vista: traerla, no minimizarla
+        delante = ventanas.activa()
+        if not indices or habia_menu or (delante != activa and self._es_del_sistema(delante or 0)):
+            destino = boton.ventanas[indices[0] if indices else 0].hwnd
+            ventanas.activar(destino)
+            log.info("Activar %s: %s", boton.nombre, "ok" if ventanas.activa() == destino else
+                     f"no (delante: {os.path.basename(ventanas.ruta_exe(ventanas.pid_de(ventanas.activa())))})")
         elif len(boton.ventanas) == 1:
             ventanas.minimizar(activa)
         else:  # varias ventanas: pasar a la siguiente

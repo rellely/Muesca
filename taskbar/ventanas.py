@@ -78,6 +78,11 @@ def _clase(hwnd) -> str:
     return buf.value
 
 
+def oculta_por_dwm(hwnd) -> bool:
+    """Ventana "camuflada" por Windows (existe pero no se ve: p. ej. el menú Inicio cerrado)."""
+    return _oculta_por_dwm(hwnd)
+
+
 def _oculta_por_dwm(hwnd) -> bool:
     v = wintypes.DWORD()
     dwmapi.DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, ctypes.byref(v), ctypes.sizeof(v))
