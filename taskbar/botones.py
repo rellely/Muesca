@@ -3,7 +3,7 @@ import os
 
 import psutil
 from PySide6.QtCore import QFileInfo, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QFileIconProvider, QWidget
 
 from services.audio import altavoces
@@ -114,21 +114,29 @@ class _Boton(QWidget):
 
 
 class BotonInicio(_Boton):
-    """Abre el menú Inicio. Icono propio: cuadrícula de 2×2."""
+    """Abre el menú Inicio. Icono al estilo del de Windows 11: cuatro cuadrados
+    azules casi sin redondear, muy juntos, con un degradado que va de azul claro
+    (arriba a la izquierda) a azul intenso (abajo a la derecha). Al pulsarlo se
+    encoge un poco, como el de Windows."""
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._fondo(p)
         c = QRectF(self.rect()).center()
-        lado, hueco = 8.0, 2.5
+        escala = 0.88 if self._apretado else 1.0
+        lado, hueco = 9.6 * escala, 1.1 * escala
+        total = 2 * lado + hueco
+        caja = QRectF(c.x() - total / 2, c.y() - total / 2, total, total)
+        degradado = QLinearGradient(caja.topLeft(), caja.bottomRight())
+        degradado.setColorAt(0.0, QColor("#5ccdff"))
+        degradado.setColorAt(0.5, QColor("#1a9df0"))
+        degradado.setColorAt(1.0, QColor("#0067c0"))
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(255, 255, 255, 235))
-        for dx in (-1, 1):
-            for dy in (-1, 1):
-                x = c.x() + (hueco / 2 if dx > 0 else -hueco / 2 - lado)
-                y = c.y() + (hueco / 2 if dy > 0 else -hueco / 2 - lado)
-                p.drawRoundedRect(QRectF(x, y, lado, lado), 2.2, 2.2)
+        p.setBrush(degradado)
+        for x in (caja.left(), caja.left() + lado + hueco):
+            for y in (caja.top(), caja.top() + lado + hueco):
+                p.drawRoundedRect(QRectF(x, y, lado, lado), 1.0, 1.0)
         p.end()
 
 
