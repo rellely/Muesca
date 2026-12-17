@@ -38,7 +38,9 @@ TARJETA_MARGEN = 22            # margen interior del contenido
 # Forma: "notch" (colgando del borde, con orejas) o "isla" (isla dinámica:
 # pastilla flotante separada ISLA_MARGEN píxeles del borde). Se elige en Configuración.
 FORMA = "notch"
-ISLA_MARGEN = 8
+ISLA_MARGEN = 8            # separación de la isla cerrada
+ISLA_MARGEN_ABIERTA = 3    # separación de la isla abierta (más pegada)
+ANIM_FORMA_MS = 460        # animación al cambiar entre notch e isla
 
 # "Orejas": curvas cóncavas de las esquinas de arriba, que se funden con
 # el borde superior de la pantalla (como en un MacBook).

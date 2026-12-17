@@ -63,3 +63,30 @@ def _isla(cuerpo: QRectF, radio: float) -> QPainterPath:
     path = QPainterPath()
     path.addRoundedRect(cuerpo, r, r)
     return path
+
+
+def construir_forma_general(cuerpo: QRectF, radio_inf: float, oreja: float, radio_sup: float) -> QPainterPath:
+    """
+    Forma intermedia para animar el paso entre notch e isla:
+    - con radio_sup = 0: notch con orejas de tamaño `oreja` (0 = sin orejas);
+    - con radio_sup > 0: rectángulo flotante con esquinas de arriba de radio
+      `radio_sup` y de abajo de radio `radio_inf`.
+    Con oreja = 0 y radio_sup = 0 ambas coinciden, así la animación no salta.
+    """
+    if radio_sup <= 0.01:
+        return construir_forma(cuerpo, radio_inf, max(0.0, oreja))
+    x0, x1, y0, y1 = cuerpo.left(), cuerpo.right(), cuerpo.top(), cuerpo.bottom()
+    limite = min(cuerpo.width(), cuerpo.height()) / 2
+    rs = min(radio_sup, limite)
+    ri = min(radio_inf, limite)
+    path = QPainterPath()
+    path.moveTo(x0, y0 + rs)
+    path.arcTo(QRectF(x0, y0, 2 * rs, 2 * rs), 180, -90)
+    path.lineTo(x1 - rs, y0)
+    path.arcTo(QRectF(x1 - 2 * rs, y0, 2 * rs, 2 * rs), 90, -90)
+    path.lineTo(x1, y1 - ri)
+    path.arcTo(QRectF(x1 - 2 * ri, y1 - 2 * ri, 2 * ri, 2 * ri), 0, -90)
+    path.lineTo(x0 + ri, y1)
+    path.arcTo(QRectF(x0, y1 - 2 * ri, 2 * ri, 2 * ri), 270, -90)
+    path.closeSubpath()
+    return path

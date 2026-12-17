@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDateTimeEdit, QGraphics
                                QLineEdit, QMenu, QWidget)
 
 import config
-from notch.forma import construir_contorno, construir_forma
+from notch.forma import construir_contorno, construir_forma_general
 from notch.pastilla import EstadoPastilla, ancho_necesario, pintar_pastilla
 from notch.tarjeta import PESTANA_BANDEJA, TarjetaContenido
 from services import (ajustes, bandeja, captura, concentracion, cristal, microfono, modo_noche, notificaciones,
@@ -62,6 +62,7 @@ class VentanaNotch(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
         self._progreso = 0.0
+        self._isla = 1.0 if config.FORMA == "isla" else 0.0   # 0 = notch, 1 = isla dinámica
         self._abierto = False          # estado objetivo (hacia dónde anima)
         self._menu_abierto = False
         self._ultima_region = None
@@ -82,6 +83,8 @@ class VentanaNotch(QWidget):
         self.tarjeta.hide()
 
         # Animaciones
+        self._anim_forma = QPropertyAnimation(self, b"isla", self)
+        self._anim_forma.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self._anim = QPropertyAnimation(self, b"progreso", self)
         self._anim.finished.connect(lambda: self._ajustar_fps_cristal())
         self._anim_ancho = QVariantAnimation(self)
@@ -182,13 +185,46 @@ class VentanaNotch(QWidget):
         return self._modo_fondo == "desenfoque"
 
     # -------------------------------------------------------------- geometría
+    # ------------------------------------------------------- forma: notch ↔ isla
+    # self._isla va de 0 (notch colgando) a 1 (isla dinámica) y se anima al cambiar.
+    # Primera mitad: las orejas se recogen. Segunda: la pieza se despega, baja y
+    # redondea sus esquinas de arriba. Así nunca hay un salto de forma.
     @staticmethod
-    def _es_isla() -> bool:
-        return config.FORMA == "isla"
+    def _suave(x: float) -> float:
+        x = _limitar(x)
+        return x * x * (3 - 2 * x)
+
+    def _factor_orejas(self) -> float:
+        return self._suave(1 - 2 * self._isla)
+
+    def _factor_isla(self) -> float:
+        return self._suave(2 * self._isla - 1)
+
+    def _es_isla(self) -> bool:
+        return self._isla > 0.5
 
     def _margen_superior(self) -> float:
-        """0 colgando del borde; unos píxeles en la isla dinámica (flota)."""
-        return float(config.ISLA_MARGEN) if self._es_isla() else 0.0
+        """0 colgando del borde; en la isla, separada (menos cuando está abierta)."""
+        margen = _lerp(config.ISLA_MARGEN, config.ISLA_MARGEN_ABIERTA, _limitar(self._progreso))
+        return margen * self._factor_isla()
+
+    def _get_isla(self) -> float:
+        return self._isla
+
+    def _set_isla(self, valor: float) -> None:
+        self._isla = valor
+        self.tarjeta.setGeometry(self._rect_tarjeta_final())
+        self._refrescar_forma()
+
+    isla = Property(float, _get_isla, _set_isla)
+
+    def _animar_forma(self) -> None:
+        destino = 1.0 if config.FORMA == "isla" else 0.0
+        self._anim_forma.stop()
+        self._anim_forma.setStartValue(self._isla)
+        self._anim_forma.setEndValue(destino)
+        self._anim_forma.setDuration(config.ANIM_FORMA_MS)
+        self._anim_forma.start()
 
     def _rect_tarjeta_final(self) -> QRect:
         x = (self.width() - config.TARJETA_ANCHO) / 2
@@ -199,25 +235,30 @@ class VentanaNotch(QWidget):
         t = self._progreso
         ancho = _lerp(self._ancho_pastilla, config.TARJETA_ANCHO, t)
         alto = _lerp(config.PASTILLA_ALTO, self._alto_tarjeta, t)
-        radio_cerrado = config.PASTILLA_ALTO / 2 if self._es_isla() else config.PASTILLA_RADIO
+        radio_cerrado = _lerp(config.PASTILLA_RADIO, config.PASTILLA_ALTO / 2, self._factor_isla())
         radio = _lerp(radio_cerrado, config.TARJETA_RADIO, _limitar(t))
         x = (self.width() - ancho) / 2
         return QRectF(x, self._margen_superior(), ancho, alto), radio
 
+    def _forma_en(self, cuerpo: QRectF, radio: float):
+        """Forma para el estado actual de la animación notch ↔ isla."""
+        return construir_forma_general(cuerpo, radio, config.OREJA * self._factor_orejas(),
+                                       radio * self._factor_isla())
+
     def _forma(self, inflado: float = 0.0):
         cuerpo, radio = self._cuerpo_actual()
         if inflado:
-            arriba = inflado if self._es_isla() else 0  # colgando, el borde de arriba es la pantalla
+            arriba = min(inflado, cuerpo.top())  # colgando, el borde de arriba es la pantalla
             cuerpo = cuerpo.adjusted(-inflado, -arriba, inflado, inflado)
             radio += inflado
-        return construir_forma(cuerpo, radio, config.OREJA, self._es_isla())
+        return self._forma_en(cuerpo, radio)
 
     def _zona_raton(self):
         """Zona que abre el notch al pasar el ratón (con la franja de encima en la isla,
         para que llevar el ratón al borde de la pantalla también la abra)."""
         zona = self._forma(3.0)
-        if self._es_isla():
-            cuerpo, _ = self._cuerpo_actual()
+        cuerpo, _ = self._cuerpo_actual()
+        if cuerpo.top() > 0:
             franja = QPainterPath()
             franja.addRect(QRectF(cuerpo.left() - 3, 0, cuerpo.width() + 6, cuerpo.top() + 4))
             zona = zona.united(franja)
@@ -238,6 +279,10 @@ class VentanaNotch(QWidget):
         self._refrescar_forma()
 
     def _refrescar_forma(self) -> None:
+        # El contenido sigue a la isla (su separación del borde cambia al abrirse)
+        destino = self._rect_tarjeta_final()
+        if self.tarjeta.geometry() != destino:
+            self.tarjeta.setGeometry(destino)
         # Fundido del contenido de la tarjeta en el último tramo de la apertura
         opacidad = _limitar((self._progreso - 0.72) / 0.28)
         self._opacidad_tarjeta.setOpacity(opacidad)
@@ -323,9 +368,7 @@ class VentanaNotch(QWidget):
     def _al_cambiar_ajuste(self, clave: str) -> None:
         """Aplicar en el momento el cambio de forma o de fondo."""
         if clave == "forma":
-            self.tarjeta.setGeometry(self._rect_tarjeta_final())
-            self._ultima_region = None
-            self._refrescar_forma()
+            self._animar_forma()
             return
         if clave != "fondo":
             return
@@ -633,8 +676,7 @@ class VentanaNotch(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
 
         cuerpo, radio = self._cuerpo_actual()
-        isla = self._es_isla()
-        forma = construir_forma(cuerpo, radio, config.OREJA, isla)
+        forma = self._forma_en(cuerpo, radio)
         if self.es_cristal and self._fondo is not None:
             p.save()
             p.setClipPath(forma)
@@ -644,8 +686,13 @@ class VentanaNotch(QWidget):
         else:
             p.fillPath(forma, qcolor(config.FONDO_SOLIDO))
         # Brillo muy sutil en el contorno (sin el borde superior)
-        p.strokePath(construir_contorno(cuerpo.adjusted(0.5, 0.5 if isla else 0, -0.5, -0.5), radio - 0.5,
-                                        config.OREJA, isla), QPen(qcolor(config.CONTORNO), 1.0))
+        if self._factor_isla() > 0:  # isla (o casi): contorno cerrado
+            contorno = construir_forma_general(cuerpo.adjusted(0.5, 0.5, -0.5, -0.5), radio - 0.5, 0,
+                                               (radio - 0.5) * self._factor_isla())
+        else:  # notch: sin la línea de arriba (es el borde de la pantalla)
+            contorno = construir_contorno(cuerpo.adjusted(0.5, 0, -0.5, -0.5), radio - 0.5,
+                                          config.OREJA * self._factor_orejas())
+        p.strokePath(contorno, QPen(qcolor(config.CONTORNO), 1.0))
 
         # La pastilla desaparece rápido al empezar a abrir
         pintar_pastilla(p, cuerpo, self._estado, _limitar(1.0 - self._progreso * 3.5))
