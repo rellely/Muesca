@@ -141,7 +141,23 @@ paso(15600, lambda: tecla(0x5B))
 paso(16600, lambda: estado_barra("completa + tecla Windows (" + quien() + ")"))
 paso(16700, lambda: tecla(0x1B))
 paso(19500, lambda: estado_barra("tras cerrar completa"))
-paso(20000, lambda: print("HIJO: listo", flush=True))
+def otra_ventana():
+    hs = [v.hwnd for v in ventanas.listar() if os.path.basename(v.exe).lower() != "notepad.exe"]
+    if hs:
+        ventanas.activar(hs[0])
+def ver_cambio(tag):
+    print(f"HIJO: [{tag}] delante={quien()} bloc_delante={u32.GetForegroundWindow() == bloc_h()} menu_abierto={g.barra._menu_del_sistema_abierto()}", flush=True)
+paso(20000, otra_ventana)
+paso(20600, lambda: ver_cambio("otra app delante"))
+paso(20700, lambda: tecla(0x5B))
+paso(21700, lambda: ver_cambio("menu Inicio abierto"))
+paso(21800, lambda: clic_boton_de("notepad.exe"))
+paso(22800, lambda: (ver_cambio("tras clic en Bloc con Inicio abierto"), foto("tras_clic", True)))
+paso(23000, lambda: tecla(0x5B))
+paso(24000, lambda: ver_cambio("Inicio abierto con Bloc delante"))
+paso(24100, lambda: clic_boton_de("notepad.exe"))
+paso(25100, lambda: ver_cambio("tras clic (debe seguir delante, no minimizar)"))
+paso(25500, lambda: print("HIJO: listo", flush=True))
 for ms, f in pasos:
     QTimer.singleShot(ms, f)
 

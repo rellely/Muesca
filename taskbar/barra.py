@@ -529,8 +529,8 @@ class VentanaBarra(QWidget):
                     v = grupos[clave][0]
                     boton = BotonApp(clave, nombre_app(v.exe, v.titulo), v.exe)
                     boton.lnk = None
-                boton.pulsado.connect(lambda b=boton: self._clic(b))
-                boton.pulsado_medio.connect(lambda b=boton: self._abrir_nueva(b))
+                boton.pulsado.connect(lambda b=boton: self._tras_cerrar_menu(lambda: self._clic(b)))
+                boton.pulsado_medio.connect(lambda b=boton: self._tras_cerrar_menu(lambda: self._abrir_nueva(b)))
                 boton.pulsado_derecho.connect(lambda b=boton: self._menu(b))
             self._apps_lay.addWidget(boton)
             self._botones[clave] = boton
@@ -538,6 +538,16 @@ class VentanaBarra(QWidget):
             b.hide()
             b.deleteLater()
         QTimer.singleShot(0, self._ajustar_pastilla)  # cuando el layout ya cuente los botones nuevos
+
+    def _tras_cerrar_menu(self, accion) -> None:
+        """Si está abierto el menú Inicio o el buscador, cerrarlo primero (la barra no
+        coge el foco al pulsarla, así que no se cierra solo) y luego hacer la acción."""
+        if self._menu_del_sistema_abierto():
+            self._exes_sistema.clear()
+            ventanas.cerrar_menu_sistema()
+            QTimer.singleShot(150, accion)
+        else:
+            accion()
 
     def _clic(self, boton: BotonApp) -> None:
         if not boton.ventanas:

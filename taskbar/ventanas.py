@@ -28,7 +28,8 @@ if ES_WINDOWS:
     for nombre, args in (("IsWindowVisible", [wintypes.HWND]), ("IsIconic", [wintypes.HWND]),
                          ("GetWindowTextLengthW", [wintypes.HWND]), ("SetForegroundWindow", [wintypes.HWND]),
                          ("ShowWindow", [wintypes.HWND, ctypes.c_int]), ("IsWindow", [wintypes.HWND]),
-                         ("BringWindowToTop", [wintypes.HWND])):
+                         ("BringWindowToTop", [wintypes.HWND]), ("SwitchToThisWindow", [wintypes.HWND, wintypes.BOOL]),
+                         ("AttachThreadInput", [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL])):
         getattr(user32, nombre).argtypes = args
     user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
@@ -147,7 +148,28 @@ def activar(hwnd: int) -> None:
     user32.keybd_event(0x12, 0, 0, 0)
     user32.keybd_event(0x12, 0, 2, 0)
     user32.BringWindowToTop(hwnd)
-    user32.SetForegroundWindow(hwnd)
+    if user32.SetForegroundWindow(hwnd) and user32.GetForegroundWindow() == hwnd:
+        return
+    # Plan B: unirse un momento a la cola de entrada de la ventana que está delante
+    # (Windows deja entonces cambiar el foco) y, si aun así no, SwitchToThisWindow.
+    delante = user32.GetForegroundWindow()
+    hilo_delante = user32.GetWindowThreadProcessId(delante, None) if delante else 0
+    mio = kernel32.GetCurrentThreadId()
+    if hilo_delante and hilo_delante != mio:
+        user32.AttachThreadInput(mio, hilo_delante, True)
+        try:
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+        finally:
+            user32.AttachThreadInput(mio, hilo_delante, False)
+    if user32.GetForegroundWindow() != hwnd:
+        user32.SwitchToThisWindow(hwnd, True)
+
+
+def cerrar_menu_sistema() -> None:
+    """Cerrar el menú Inicio / buscador que esté delante (tecla Esc)."""
+    user32.keybd_event(0x1B, 0, 0, 0)
+    user32.keybd_event(0x1B, 0, 2, 0)
 
 
 def minimizar(hwnd: int) -> None:
