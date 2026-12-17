@@ -252,12 +252,21 @@ class TarjetaContenido(QWidget):
         self._en_aviso = False
         self.pestanas.cambiada.connect(self._al_cambiar_pestana)
         ajustes.servicio().cambiado.connect(self._al_cambiar_ajuste)
+        self.widgets.alto_cambiado.connect(self._al_cambiar_alto_widgets)
         self._aplicar_apartados()
         self.aviso.terminado.connect(self.aviso_terminado)
 
     # ------------------------------------------------------------- pestañas
     def alto_deseado(self) -> int:
-        return config.ALTO_AVISO if self._en_aviso else ALTOS[self.pestanas.actual]
+        if self._en_aviso:
+            return config.ALTO_AVISO
+        if self.pestanas.actual == PESTANA_WIDGETS:
+            return self.widgets.alto_tarjeta()
+        return ALTOS[self.pestanas.actual]
+
+    def _al_cambiar_alto_widgets(self) -> None:
+        if self.pestanas.actual == PESTANA_WIDGETS and not self._en_aviso:
+            self.alto_cambiado.emit(self.alto_deseado())
 
     def _al_cambiar_pestana(self, i: int) -> None:
         self.b_captura.setVisible(i == 0 and not self._en_aviso)

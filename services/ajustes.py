@@ -44,6 +44,7 @@ def _predeterminados() -> dict:
         "letra_gruesa": config.LETRA_MAS_GRUESA,
         "motor_letras": config.MOTOR_LETRAS,
         "apartados_ocultos": [],
+        "widgets_ocultos": [],
     }
 
 
@@ -79,6 +80,15 @@ class ServicioAjustes(QObject):
         if not si:
             ocultos.append(clave)
         self.poner("apartados_ocultos", ocultos)
+
+    def widget_visible(self, clave: str) -> bool:
+        return clave not in self.valores["widgets_ocultos"]
+
+    def mostrar_widget(self, clave: str, si: bool) -> None:
+        ocultos = [c for c in self.valores["widgets_ocultos"] if c != clave]
+        if not si:
+            ocultos.append(clave)
+        self.poner("widgets_ocultos", ocultos)
 
     def reinicio_pendiente(self) -> bool:
         return any(self.valores[k] != self._al_arrancar[k] for k in NECESITAN_REINICIO)

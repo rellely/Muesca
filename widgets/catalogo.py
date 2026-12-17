@@ -17,17 +17,20 @@ class Entrada:
     nombre: str
     mini: type
     detalle: type
+    icono: str
+    descripcion: str
 
 
 CATALOGO = [
-    Entrada("reloj", "Reloj", MiniReloj, DetalleReloj),
-    Entrada("mundial", "Reloj mundial", MiniMundial, DetalleMundial),
-    Entrada("clima", "Clima", MiniClima, DetalleClima),
-    Entrada("tareas", "Tareas", MiniTareas, DetalleTareas),
-    Entrada("fotos", "Fotos", MiniFotos, DetalleFotos),
-    Entrada("bateria", "Batería", MiniBateria, DetalleBateria),
-    Entrada("temporizador", "Temporizador", MiniTemporizador, DetalleTemporizador),
-    Entrada("sistema", "Sistema", MiniSistema, DetalleSistema),
+    Entrada("reloj", "Reloj", MiniReloj, DetalleReloj, "reloj", "Reloj analógico con la fecha"),
+    Entrada("mundial", "Reloj mundial", MiniMundial, DetalleMundial, "mundo", "La hora en otras ciudades"),
+    Entrada("clima", "Clima", MiniClima, DetalleClima, "sol_nube", "Tiempo actual y previsión"),
+    Entrada("tareas", "Tareas", MiniTareas, DetalleTareas, "check", "Tu lista de cosas por hacer"),
+    Entrada("fotos", "Fotos", MiniFotos, DetalleFotos, "foto", "Fotos de tu carpeta Imágenes"),
+    Entrada("bateria", "Batería", MiniBateria, DetalleBateria, "bateria_icono", "Carga y tiempo restante"),
+    Entrada("temporizador", "Temporizador", MiniTemporizador, DetalleTemporizador, "temporizador",
+            "Cuenta atrás con aviso"),
+    Entrada("sistema", "Sistema", MiniSistema, DetalleSistema, "chip", "Uso de CPU, GPU y RAM"),
 ]
 
 POR_CLAVE = {e.clave: e for e in CATALOGO}

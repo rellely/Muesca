@@ -28,7 +28,8 @@ from widgets.interruptor import Selector
 from widgets.interruptor_si_no import InterruptorSiNo
 from widgets.separador import Separador
 
-SECCIONES = [("estilo", "Estilo", "paleta"), ("apartados", "Apartados", "lista")]
+SECCIONES = [("estilo", "Estilo", "paleta"), ("apartados", "Apartados", "lista"),
+             ("widgets", "Widgets", "widgets")]
 
 
 class _Seccion(QWidget):
@@ -220,15 +221,16 @@ class SeccionEstilo(QWidget):
         self.aviso.setVisible(srv.reinicio_pendiente())
 
 
-class FilaApartado(QWidget):
-    """Un apartado: icono, nombre, descripción e interruptor."""
+class FilaInterruptor(QWidget):
+    """Fila con icono, nombre, descripción e interruptor (Apartados, Widgets...)."""
 
-    def __init__(self, clave: str, nombre: str, descripcion: str, glifo: str, parent=None):
+    def __init__(self, clave: str, nombre: str, descripcion: str, glifo: str, leer, escribir, parent=None):
         super().__init__(parent)
         self.clave, self.nombre, self.descripcion, self.glifo = clave, nombre, descripcion, glifo
+        self._leer = leer
         self.setFixedHeight(46)
-        self.interruptor = InterruptorSiNo(ajustes.servicio().apartado_visible(clave), self)
-        self.interruptor.cambiado.connect(lambda si: ajustes.servicio().mostrar_apartado(self.clave, si))
+        self.interruptor = InterruptorSiNo(leer(clave), self)
+        self.interruptor.cambiado.connect(lambda si: escribir(self.clave, si))
         self.interruptor.movido.connect(lambda _v: self.update())
 
     def resizeEvent(self, e):
@@ -256,32 +258,52 @@ class FilaApartado(QWidget):
         p.end()
 
 
-class SeccionApartados(QWidget):
-    def __init__(self, parent=None):
+class _SeccionInterruptores(QWidget):
+    """Título, explicación y una fila con interruptor por elemento."""
+
+    def __init__(self, titulo: str, nota: str, elementos, leer, escribir, clave_ajuste: str, parent=None):
         super().__init__(parent)
+        self._leer, self._clave_ajuste = leer, clave_ajuste
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 6, 4)
         lay.setSpacing(6)
-        lay.addWidget(_titulo("Apartados"))
-        nota = QLabel("Elige qué pestañas quieres ver en el notch. Inicio y Configuración están siempre.")
-        nota.setWordWrap(True)
-        nota.setFont(fuentes.fuente(11))
-        nota.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
-        lay.addWidget(nota)
+        lay.addWidget(_titulo(titulo))
+        explicacion = QLabel(nota)
+        explicacion.setWordWrap(True)
+        explicacion.setFont(fuentes.fuente(11))
+        explicacion.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
+        lay.addWidget(explicacion)
         self.filas = []
-        for clave, nombre, descripcion, glifo in ajustes.APARTADOS:
-            fila = FilaApartado(clave, nombre, descripcion, glifo)
-            fila.interruptor.cambiado.connect(lambda _si, f=fila: f.update())
+        for clave, nombre, descripcion, glifo in elementos:
+            fila = FilaInterruptor(clave, nombre, descripcion, glifo, leer, escribir)
             lay.addWidget(fila)
             self.filas.append(fila)
         lay.addStretch(1)
         ajustes.servicio().cambiado.connect(self._refrescar)
 
     def _refrescar(self, clave: str) -> None:
-        if clave == "apartados_ocultos":
+        if clave == self._clave_ajuste:
             for f in self.filas:
-                f.interruptor.set_activo(ajustes.servicio().apartado_visible(f.clave))
-                f.update()
+                if f.interruptor.activo() != self._leer(f.clave):
+                    f.interruptor.set_activo(self._leer(f.clave), animar=True)
+
+
+class SeccionApartados(_SeccionInterruptores):
+    def __init__(self, parent=None):
+        srv = ajustes.servicio()
+        super().__init__("Apartados", "Elige qué pestañas quieres ver en el notch. Inicio y Configuración "
+                         "están siempre.", ajustes.APARTADOS, srv.apartado_visible, srv.mostrar_apartado,
+                         "apartados_ocultos", parent)
+
+
+class SeccionWidgets(_SeccionInterruptores):
+    def __init__(self, parent=None):
+        from widgets.catalogo import CATALOGO
+        srv = ajustes.servicio()
+        elementos = [(e.clave, e.nombre, e.descripcion, e.icono) for e in CATALOGO]
+        super().__init__("Widgets", "Elige qué widgets aparecen en la pestaña Widgets. Los que tengas fijados "
+                         "al escritorio no se quitan.", elementos, srv.widget_visible, srv.mostrar_widget,
+                         "widgets_ocultos", parent)
 
 
 class PaginaAjustes(QWidget):
@@ -306,7 +328,8 @@ class PaginaAjustes(QWidget):
 
         self._pila = QStackedLayout()
         self._paginas: dict[str, QWidget] = {}
-        for clave, contenido in (("estilo", SeccionEstilo()), ("apartados", SeccionApartados())):
+        for clave, contenido in (("estilo", SeccionEstilo()), ("apartados", SeccionApartados()),
+                                 ("widgets", SeccionWidgets())):
             zona = QScrollArea()
             zona.setWidgetResizable(True)
             zona.setStyleSheet(estilos.DESPLAZABLE)
