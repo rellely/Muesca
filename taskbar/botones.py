@@ -141,7 +141,8 @@ class BotonInicio(_Boton):
 
 
 class BotonApp(_Boton):
-    """Una app (anclada y/o abierta). Debajo, una rayita si está abierta (más larga si es la activa)."""
+    """Una app (anclada y/o abierta). La que está en primer plano lleva el fondo
+    resaltado; las demás abiertas, una rayita gris debajo."""
 
     def __init__(self, clave: str, nombre: str, ruta_icono: str, parent=None):
         super().__init__(parent)
@@ -165,10 +166,10 @@ class BotonApp(_Boton):
             p.fillPath(forma, QColor(255, 255, 255, 40))
             texto(p, caja, (self.nombre[:1] or "?").upper(), 13, QFont.Weight.DemiBold,
                   alin=Qt.AlignmentFlag.AlignCenter)
-        if self.ventanas:
-            ancho = 16 if self.activa else 6
+        if self.ventanas and not self.activa:  # la activa ya se distingue por su fondo resaltado
+            ancho = 6
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 235 if self.activa else 140))
+            p.setBrush(QColor(255, 255, 255, 140))
             p.drawRoundedRect(QRectF((LADO - ancho) / 2, LADO - 5, ancho, 3), 1.5, 1.5)
         p.end()
 
