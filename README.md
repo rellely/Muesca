@@ -241,20 +241,6 @@ taskbar/             barra de tareas: ventana, botones, apps, vigilante...
 diag/                pruebas que se ejecutan en Windows con GitHub Actions
 ```
 
-## Estado por fases
-
-- [x] 1. Notch base con estilo, cristal y animaciones
-- [x] 2. Música (sin letras de canciones, por decisión propia)
-- [x] 3. Widgets y recordatorios
-- [x] 4. Portapapeles y bandeja de archivos
-- [x] 5. Controles rápidos, micrófono y notificaciones
-- [x] Extra: menú de configuración (forma, color, letra, apartados y widgets)
-- [x] Extra: barrita con ventanas maximizadas y escondido en pantalla completa
-- [x] 6. Barra de tareas (con forma isla/unida, autoocultar y restauración segura)
-- ~~7. Modo juego~~ (omitida)
-- ~~8. Móvil (envío de archivos y PC Deck)~~ (omitida)
-- ~~9. Extras: cajón web, agentes de IA, streams y OBS~~ (omitida)
-- [x] 10. Muesca.exe, arranque con Windows, menú Inicio e icono
-
+## 
 
 Este código es libre por completo pero a poder ser si se modifica este código mostrar los créditos, muchas gracias.
