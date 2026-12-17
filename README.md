@@ -50,6 +50,13 @@ Aplicaciones → Inicio.
   `Abrir Muesca.cmd`). El arranque con Windows y los accesos directos pasan
   solos a la carpeta nueva (puedes borrar la antigua). Tus ajustes y datos se
   conservan (están en `%LOCALAPPDATA%\Muesca`).
+- **Desinstalar:** Configuración (engranaje) → *Sistema* → **Desinstalar
+  Muesca**. Quita el arranque con Windows y los accesos directos, devuelve la
+  barra de tareas de Windows, se cierra y borra su carpeta y tus datos. Por
+  seguridad, solo borra la carpeta si es claramente la de Muesca (nunca
+  Descargas, el Escritorio, etc.); si no, te dice que la borres tú. Si usaste
+  `Abrir Muesca.cmd` y no quieres Python, desinstálalo en Configuración de
+  Windows → Aplicaciones.
 - **Si la barra de tareas de Windows no vuelve:** doble clic en
   `Restaurar barra de Windows.cmd` (versión .exe) o en `restaurar_barra.py`
   (versión código).
@@ -152,8 +159,8 @@ Todo lo que elijas se guarda en `%LOCALAPPDATA%\Muesca\ajustes.json`.
 - **Widgets**: elige qué widgets salen en la pestaña Widgets.
 - **Barra**: usar la barra de tareas de Muesca (sí / no) y su forma
   (*Unida al borde* o *Isla*).
-- **Sistema**: abrir Muesca al iniciar Windows (activado de serie) y crear
-  un acceso directo en el escritorio.
+- **Sistema**: abrir Muesca al iniciar Windows (activado de serie), crear
+  un acceso directo en el escritorio y **desinstalar** Muesca.
 
 Otros valores de partida están en `config.py` (sin pantalla de ajustes):
 
