@@ -81,7 +81,8 @@ def pintar_pastilla(p: QPainter, cuerpo: QRectF, estado: EstadoPastilla, opacida
         return
     p.save()
     p.setOpacity(opacidad)
-    fila = QRectF(cuerpo.left() + config.PASTILLA_PADDING, 0,
+    y0 = cuerpo.top()  # 0 colgando; unos píxeles más abajo en la isla dinámica
+    fila = QRectF(cuerpo.left() + config.PASTILLA_PADDING, y0,
                   cuerpo.width() - 2 * config.PASTILLA_PADDING, config.PASTILLA_ALTO)
 
     # Hora
@@ -97,7 +98,7 @@ def pintar_pastilla(p: QPainter, cuerpo: QRectF, estado: EstadoPastilla, opacida
         texto = _texto_bateria(estado.bateria)
         w = QFontMetricsF(p.font()).horizontalAdvance(texto)
         p.setPen(qcolor(config.TEXTO))
-        p.drawText(QRectF(x - w, 0, w + 1, config.PASTILLA_ALTO),
+        p.drawText(QRectF(x - w, y0, w + 1, config.PASTILLA_ALTO),
                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, texto)
         x -= w + 5
         pintar_bateria(p, QRectF(x - BATERIA_W, cy - BATERIA_H / 2, BATERIA_W, BATERIA_H),
@@ -109,7 +110,7 @@ def pintar_pastilla(p: QPainter, cuerpo: QRectF, estado: EstadoPastilla, opacida
             if ancho_txt:
                 p.setFont(_fuente_bateria())
                 p.setPen(qcolor(INDICADORES[nombre]))
-                p.drawText(QRectF(x - ancho_txt, 0, ancho_txt, config.PASTILLA_ALTO),
+                p.drawText(QRectF(x - ancho_txt, y0, ancho_txt, config.PASTILLA_ALTO),
                            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                            estado.textos[nombre])
                 x -= ancho_txt + 2

@@ -19,7 +19,7 @@ from PySide6.QtCore import (Property, QEasingCurve, QPointF, QPropertyAnimation,
                             QRectF, Qt, QThread, QTimer, QVariantAnimation)
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QImage, QPainter, QPen,
+from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QImage, QPainter, QPainterPath, QPen,
                            QPixmap, QRegion, QTransform)
 
 from PySide6.QtWidgets import (QApplication, QComboBox, QDateTimeEdit, QGraphicsOpacityEffect,
@@ -69,7 +69,7 @@ class VentanaNotch(QWidget):
         self._ancho_pastilla = ancho_necesario(self._estado)
 
         ancho = round(config.TARJETA_ANCHO * _HOLGURA + 2 * config.OREJA + 8)
-        alto = round(config.TARJETA_ALTO_MAX * _HOLGURA + 8)
+        alto = round(config.TARJETA_ALTO_MAX * _HOLGURA + 8 + config.ISLA_MARGEN)
         self.setFixedSize(ancho, alto)
 
         # Contenido de la tarjeta (aparece con fundido al final de la apertura)
@@ -182,25 +182,46 @@ class VentanaNotch(QWidget):
         return self._modo_fondo == "desenfoque"
 
     # -------------------------------------------------------------- geometría
+    @staticmethod
+    def _es_isla() -> bool:
+        return config.FORMA == "isla"
+
+    def _margen_superior(self) -> float:
+        """0 colgando del borde; unos píxeles en la isla dinámica (flota)."""
+        return float(config.ISLA_MARGEN) if self._es_isla() else 0.0
+
     def _rect_tarjeta_final(self) -> QRect:
         x = (self.width() - config.TARJETA_ANCHO) / 2
-        return QRect(round(x), 0, config.TARJETA_ANCHO, round(self._alto_tarjeta))
+        return QRect(round(x), round(self._margen_superior()), config.TARJETA_ANCHO, round(self._alto_tarjeta))
 
     def _cuerpo_actual(self) -> tuple[QRectF, float]:
         """Rectángulo del cuerpo y radio inferior para el progreso actual."""
         t = self._progreso
         ancho = _lerp(self._ancho_pastilla, config.TARJETA_ANCHO, t)
         alto = _lerp(config.PASTILLA_ALTO, self._alto_tarjeta, t)
-        radio = _lerp(config.PASTILLA_RADIO, config.TARJETA_RADIO, _limitar(t))
+        radio_cerrado = config.PASTILLA_ALTO / 2 if self._es_isla() else config.PASTILLA_RADIO
+        radio = _lerp(radio_cerrado, config.TARJETA_RADIO, _limitar(t))
         x = (self.width() - ancho) / 2
-        return QRectF(x, 0, ancho, alto), radio
+        return QRectF(x, self._margen_superior(), ancho, alto), radio
 
     def _forma(self, inflado: float = 0.0):
         cuerpo, radio = self._cuerpo_actual()
         if inflado:
-            cuerpo = cuerpo.adjusted(-inflado, 0, inflado, inflado)
+            arriba = inflado if self._es_isla() else 0  # colgando, el borde de arriba es la pantalla
+            cuerpo = cuerpo.adjusted(-inflado, -arriba, inflado, inflado)
             radio += inflado
-        return construir_forma(cuerpo, radio, config.OREJA)
+        return construir_forma(cuerpo, radio, config.OREJA, self._es_isla())
+
+    def _zona_raton(self):
+        """Zona que abre el notch al pasar el ratón (con la franja de encima en la isla,
+        para que llevar el ratón al borde de la pantalla también la abra)."""
+        zona = self._forma(3.0)
+        if self._es_isla():
+            cuerpo, _ = self._cuerpo_actual()
+            franja = QPainterPath()
+            franja.addRect(QRectF(cuerpo.left() - 3, 0, cuerpo.width() + 6, cuerpo.top() + 4))
+            zona = zona.united(franja)
+        return zona
 
     # -------------------------------------------------------- propiedad animada
     def _get_progreso(self) -> float:
@@ -300,7 +321,12 @@ class VentanaNotch(QWidget):
         QGuiApplication.instance().aboutToQuit.connect(self._hilo_cristal.detener)
 
     def _al_cambiar_ajuste(self, clave: str) -> None:
-        """Cambiar el fondo en el momento (color, o pasar a/desde el cristal)."""
+        """Aplicar en el momento el cambio de forma o de fondo."""
+        if clave == "forma":
+            self.tarjeta.setGeometry(self._rect_tarjeta_final())
+            self._ultima_region = None
+            self._refrescar_forma()
+            return
         if clave != "fondo":
             return
         quiere_cristal = config.MODO_FONDO == "auto"
@@ -359,7 +385,7 @@ class VentanaNotch(QWidget):
             return
         pos = QPointF(self.mapFromGlobal(QCursor.pos()))
         # Un poco de margen hace la pastilla más fácil de "atrapar"
-        dentro = self._forma(3.0).contains(pos)
+        dentro = self._zona_raton().contains(pos)
         if dentro:
             self._t_cerrar.stop()
             if not self._abierto and not self._t_abrir.isActive():
@@ -448,7 +474,7 @@ class VentanaNotch(QWidget):
     def _caducar_aviso(self, numero: int) -> None:
         if numero != self._numero_aviso or not self.tarjeta.en_aviso:
             return  # ya se contestó o hay otro aviso
-        if self._forma(3.0).contains(QPointF(self.mapFromGlobal(QCursor.pos()))):
+        if self._zona_raton().contains(QPointF(self.mapFromGlobal(QCursor.pos()))):
             QTimer.singleShot(1500, lambda: self._caducar_aviso(numero))  # se está leyendo
             return
         self._siguiente_aviso()
@@ -611,7 +637,8 @@ class VentanaNotch(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
 
         cuerpo, radio = self._cuerpo_actual()
-        forma = construir_forma(cuerpo, radio, config.OREJA)
+        isla = self._es_isla()
+        forma = construir_forma(cuerpo, radio, config.OREJA, isla)
         if self.es_cristal and self._fondo is not None:
             p.save()
             p.setClipPath(forma)
@@ -621,8 +648,8 @@ class VentanaNotch(QWidget):
         else:
             p.fillPath(forma, qcolor(config.FONDO_SOLIDO))
         # Brillo muy sutil en el contorno (sin el borde superior)
-        p.strokePath(construir_contorno(cuerpo.adjusted(0.5, 0, -0.5, -0.5), radio - 0.5,
-                                        config.OREJA), QPen(qcolor(config.CONTORNO), 1.0))
+        p.strokePath(construir_contorno(cuerpo.adjusted(0.5, 0.5 if isla else 0, -0.5, -0.5), radio - 0.5,
+                                        config.OREJA, isla), QPen(qcolor(config.CONTORNO), 1.0))
 
         # La pastilla desaparece rápido al empezar a abrir
         pintar_pastilla(p, cuerpo, self._estado, _limitar(1.0 - self._progreso * 3.5))

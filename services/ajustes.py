@@ -40,6 +40,7 @@ NECESITAN_REINICIO = {"letra_gruesa", "motor_letras"}
 
 def _predeterminados() -> dict:
     return {
+        "forma": config.FORMA,
         "fondo": "cristal" if config.MODO_FONDO == "auto" else "negro",
         "letra_gruesa": config.LETRA_MAS_GRUESA,
         "motor_letras": config.MOTOR_LETRAS,
@@ -101,6 +102,7 @@ def aplicar_a_config(srv: "ServicioAjustes | None" = None) -> None:
     config.MODO_FONDO = "auto" if color is None else "solido"
     if color is not None:
         config.FONDO_SOLIDO = (*color, 255)
+    config.FORMA = "isla" if v["forma"] == "isla" else "notch"
     config.LETRA_MAS_GRUESA = bool(v["letra_gruesa"])
     config.MOTOR_LETRAS = v["motor_letras"]
 

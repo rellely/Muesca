@@ -104,10 +104,15 @@ class OpcionFondo(QWidget):
         p.fillPath(marco, g)
         # Mini notch con este fondo
         ancho = caja.width() * 0.62
-        cuerpo = QRectF(caja.center().x() - ancho / 2, caja.top(), ancho, caja.height() * 0.5)
         p.save()
         p.setClipPath(marco)
-        forma = construir_forma(cuerpo.translated(0, -caja.top()), 10, 5).translated(0, caja.top())
+        if ajustes.servicio().get("forma") == "isla":  # la vista previa sigue a la forma elegida
+            alto = caja.height() * 0.36
+            cuerpo = QRectF(caja.center().x() - ancho / 2, caja.top() + 6, ancho, alto)
+            forma = construir_forma(cuerpo, alto / 2, 0, isla=True)
+        else:
+            cuerpo = QRectF(caja.center().x() - ancho / 2, 0, ancho, caja.height() * 0.5)
+            forma = construir_forma(cuerpo, 10, 5).translated(0, caja.top())
         if self.color is None:  # cristal: tono claro y translúcido
             p.fillPath(forma, QColor(255, 255, 255, 70))
             p.fillPath(forma, QColor(12, 12, 14, 110))
@@ -117,6 +122,69 @@ class OpcionFondo(QWidget):
         p.drawPath(forma)
         p.restore()
         # Borde: blanco si está elegida
+        if self.elegida:
+            p.setPen(QPen(QColor(255, 255, 255), 2))
+        else:
+            p.setPen(QPen(QColor(255, 255, 255, 60 if self.underMouse() else 25), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(marco)
+        if self.elegida:
+            c = QRectF(caja.right() - 20, caja.bottom() - 20, 16, 16)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255))
+            p.drawEllipse(c)
+            pintar_glifo(p, c, "check", QColor(0, 0, 0), 9)
+        texto(p, QRectF(0, caja.bottom() + 2, r.width(), 17), self.nombre, 11.5,
+              QFont.Weight.DemiBold if self.elegida else QFont.Weight.Medium,
+              config.TEXTO if self.elegida else config.TEXTO_SECUNDARIO, alin=Qt.AlignmentFlag.AlignCenter)
+        p.end()
+
+
+class OpcionForma(QWidget):
+    """Vista previa de la forma: colgando del borde o isla dinámica flotante."""
+    elegido = Signal(str)
+
+    def __init__(self, clave: str, nombre: str, parent=None):
+        super().__init__(parent)
+        self.clave, self.nombre = clave, nombre
+        self.elegida = False
+        self.setMinimumSize(60, 78)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.elegido.emit(self.clave)
+
+    def enterEvent(self, e):
+        self.update()
+
+    def leaveEvent(self, e):
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect())
+        caja = QRectF(1, 1, r.width() - 2, r.height() - 20)
+        marco = QPainterPath()
+        marco.addRoundedRect(caja, 10, 10)
+        g = QLinearGradient(caja.topLeft(), caja.bottomRight())
+        g.setColorAt(0, QColor("#5a7bd8"))
+        g.setColorAt(1, QColor("#e9a7c2"))
+        p.fillPath(marco, g)
+        p.save()
+        p.setClipPath(marco)
+        color = ajustes.COLORES.get(ajustes.servicio().get("fondo")) or (20, 20, 22)
+        ancho, alto = caja.width() * 0.42, caja.height() * 0.3
+        if self.clave == "isla":
+            cuerpo = QRectF(caja.center().x() - ancho / 2, caja.top() + 6, ancho, alto)
+            forma = construir_forma(cuerpo, alto / 2, 0, isla=True)
+        else:
+            cuerpo = QRectF(caja.center().x() - ancho / 2, 0, ancho, alto)
+            forma = construir_forma(cuerpo, alto * 0.45, 5).translated(0, caja.top())
+        p.fillPath(forma, QColor(*color))
+        p.restore()
         if self.elegida:
             p.setPen(QPen(QColor(255, 255, 255), 2))
         else:
@@ -157,6 +225,18 @@ class SeccionEstilo(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 6, 4)
         lay.setSpacing(8)
+
+        lay.addWidget(_titulo("Forma"))
+        formas = QHBoxLayout()
+        formas.setSpacing(10)
+        self.formas: list[OpcionForma] = []
+        for clave, nombre in (("notch", "Colgando"), ("isla", "Isla dinámica")):
+            op = OpcionForma(clave, nombre)
+            op.elegido.connect(lambda c: ajustes.servicio().poner("forma", c))
+            formas.addWidget(op)
+            self.formas.append(op)
+        lay.addLayout(formas)
+        lay.addSpacing(4)
 
         lay.addWidget(_titulo("Color"))
         rejilla = QGridLayout()
@@ -215,6 +295,9 @@ class SeccionEstilo(QWidget):
         srv = ajustes.servicio()
         for op in self.opciones:
             op.elegida = op.clave == srv.get("fondo")
+            op.update()
+        for op in self.formas:  # su vista previa usa el color elegido
+            op.elegida = op.clave == srv.get("forma")
             op.update()
         self.grosor.set_actual("gruesa" if srv.get("letra_gruesa") else "normal")
         self.motor.set_actual(srv.get("motor_letras"))

@@ -33,8 +33,14 @@ def _anadir_lateral_y_fondo(path: QPainterPath, cuerpo: QRectF, radio: float, or
     path.quadTo(x1, 0, x1 + oreja, 0)
 
 
-def construir_forma(cuerpo: QRectF, radio: float, oreja: float) -> QPainterPath:
-    """Contorno cerrado (para rellenar y para la región de la ventana)."""
+def construir_forma(cuerpo: QRectF, radio: float, oreja: float, isla: bool = False) -> QPainterPath:
+    """
+    Contorno cerrado (para rellenar y para la región de la ventana).
+    Con isla=True: "isla dinámica", un rectángulo flotante con las cuatro
+    esquinas redondeadas y sin orejas.
+    """
+    if isla:
+        return _isla(cuerpo, radio)
     path = QPainterPath()
     path.moveTo(cuerpo.left() - oreja, 0)
     _anadir_lateral_y_fondo(path, cuerpo, radio, oreja)
@@ -42,9 +48,18 @@ def construir_forma(cuerpo: QRectF, radio: float, oreja: float) -> QPainterPath:
     return path
 
 
-def construir_contorno(cuerpo: QRectF, radio: float, oreja: float) -> QPainterPath:
-    """Mismo contorno pero ABIERTO por arriba (para el brillo del borde)."""
+def construir_contorno(cuerpo: QRectF, radio: float, oreja: float, isla: bool = False) -> QPainterPath:
+    """Mismo contorno pero ABIERTO por arriba (para el brillo del borde). En la isla, cerrado."""
+    if isla:
+        return _isla(cuerpo, radio)
     path = QPainterPath()
     path.moveTo(cuerpo.left() - oreja, 0)
     _anadir_lateral_y_fondo(path, cuerpo, radio, oreja)
+    return path
+
+
+def _isla(cuerpo: QRectF, radio: float) -> QPainterPath:
+    r = max(0.0, min(radio, cuerpo.height() / 2, cuerpo.width() / 2))
+    path = QPainterPath()
+    path.addRoundedRect(cuerpo, r, r)
     return path

@@ -35,6 +35,11 @@ ANIM_ALTO_MS = 260              # cambio de altura al cambiar de pestaña
 TARJETA_RADIO = 30
 TARJETA_MARGEN = 22            # margen interior del contenido
 
+# Forma: "notch" (colgando del borde, con orejas) o "isla" (isla dinámica:
+# pastilla flotante separada ISLA_MARGEN píxeles del borde). Se elige en Configuración.
+FORMA = "notch"
+ISLA_MARGEN = 8
+
 # "Orejas": curvas cóncavas de las esquinas de arriba, que se funden con
 # el borde superior de la pantalla (como en un MacBook).
 OREJA = 9
