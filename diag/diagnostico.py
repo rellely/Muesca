@@ -26,11 +26,6 @@ def hijo(ms, hasta="HIJO: listo"):
             break
     return p
 
-def pids_vigilante():
-    out = subprocess.run(["wmic", "process", "where", "name like 'python%'", "get", "processid,commandline"],
-                         capture_output=True, text=True).stdout
-    return [int(l.split()[-1]) for l in out.splitlines() if "vigilante.py" in l and l.split()[-1].isdigit()]
-
 def vigilantes_ps():
     out = subprocess.run(["powershell", "-NoProfile", "-Command",
                           "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*vigilante.py*' } | "
