@@ -13,7 +13,7 @@ A la izquierda, las secciones; a la derecha, sus opciones. De momento solo
 hay "Estilo"; se añadirán más secciones en las próximas fases.
 """
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QTransform
 from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QStackedLayout,
                                QVBoxLayout, QWidget)
 
@@ -144,9 +144,10 @@ class OpcionForma(QWidget):
     """Vista previa de la forma: colgando del borde o isla dinámica flotante."""
     elegido = Signal(str)
 
-    def __init__(self, clave: str, nombre: str, parent=None):
+    def __init__(self, clave: str, nombre: str, parent=None, abajo: bool = False):
         super().__init__(parent)
         self.clave, self.nombre = clave, nombre
+        self.abajo = abajo  # vista previa de la barra de tareas (pegada al borde de abajo)
         self.elegida = False
         self.setMinimumSize(60, 78)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -183,6 +184,8 @@ class OpcionForma(QWidget):
         else:
             cuerpo = QRectF(caja.center().x() - ancho / 2, 0, ancho, alto)
             forma = construir_forma(cuerpo, alto * 0.45, 5).translated(0, caja.top())
+        if self.abajo:  # la misma forma, reflejada hacia el borde de abajo
+            forma = QTransform(1, 0, 0, -1, 0, caja.top() + caja.bottom()).map(forma)
         p.fillPath(forma, QColor(*color))
         p.restore()
         if self.elegida:
@@ -402,8 +405,25 @@ class SeccionBarra(QWidget):
                                lambda _c, si: ajustes.servicio().poner("barra_tareas", si))
         lay.addWidget(fila)
         self._fila = fila
-        nota = QLabel("Los iconos de la bandeja de otras apps (Discord, OneDrive…) solo están en la barra "
-                      "de Windows: desactiva este interruptor cuando los necesites.\n\n"
+        lay.addSpacing(2)
+        lay.addWidget(_titulo("Forma"))
+        formas = QHBoxLayout()
+        formas.setSpacing(10)
+        self.formas: list[OpcionForma] = []
+        for clave, nombre in (("unida", "Unida al borde"), ("isla", "Isla")):
+            op = OpcionForma(clave, nombre, abajo=True)
+            op.elegido.connect(lambda c: ajustes.servicio().poner("barra_forma", c))
+            formas.addWidget(op)
+            self.formas.append(op)
+        lay.addLayout(formas)
+        colores = QLabel("Los colores son los mismos que los del notch (Configuración > Estilo).")
+        colores.setWordWrap(True)
+        colores.setFont(fuentes.fuente(11))
+        colores.setStyleSheet("color: rgba(255,255,255,120); background: transparent;")
+        lay.addWidget(colores)
+        lay.addSpacing(2)
+        nota = QLabel("Los iconos de la bandeja de otras apps (Discord, OneDrive…) son los de la barra "
+                      "de Windows: se abren con la flecha \"^\" de la barra de Muesca.\n\n"
                       "Si algún día la barra de Windows no vuelve, abre restaurar_barra.py (en la carpeta "
                       "de Muesca) con doble clic.")
         nota.setWordWrap(True)
@@ -412,8 +432,12 @@ class SeccionBarra(QWidget):
         lay.addWidget(nota)
         lay.addStretch(1)
         ajustes.servicio().cambiado.connect(self._refrescar)
+        self._refrescar()
 
-    def _refrescar(self, clave: str) -> None:
+    def _refrescar(self, clave: str = "") -> None:
+        for op in self.formas:  # la vista previa usa el color elegido
+            op.elegida = op.clave == ajustes.servicio().get("barra_forma")
+            op.update()
         if clave == "barra_tareas":
             activo = bool(ajustes.servicio().get("barra_tareas"))
             if self._fila.interruptor.activo() != activo:

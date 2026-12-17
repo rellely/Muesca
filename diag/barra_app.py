@@ -70,16 +70,39 @@ def esc():
     u32.keybd_event(0x1B, 0, 0, 0); u32.keybd_event(0x1B, 0, 2, 0)
 
 import subprocess
-subprocess.Popen(["explorer.exe", "C:\\Windows"])
-subprocess.Popen([r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "--no-first-run", "--no-default-browser-check", "https://example.com"])
-def botones():
-    from taskbar import anclados as an
-    print("HIJO: anclados", [(a.nombre, a.destino, a.aumid, a.exe_real) for a in an.listar()], flush=True)
-    for clave, b in g.barra._botones.items():
-        print("HIJO: boton", clave, "ventanas", [(v.titulo[:25], os.path.basename(v.exe), g.barra._aumid(v.hwnd)) for v in b.ventanas], flush=True)
-    foto("botones", True)
-paso(16000, botones)
-paso(16500, lambda: print("HIJO: listo", flush=True))
+from services import ajustes as aj
+bloc = subprocess.Popen(["notepad.exe"])
+
+def clic_boton_de(exe):
+    for b in g.barra._botones.values():
+        if any(os.path.basename(v.exe).lower() == exe for v in b.ventanas):
+            c = b.mapToGlobal(QPoint(b.width() // 2, b.height() // 2))
+            dpr = b.devicePixelRatioF()
+            u32.SetCursorPos(round(c.x() * dpr), round(c.y() * dpr))
+            u32.mouse_event(2, 0, 0, 0, 0); u32.mouse_event(4, 0, 0, 0, 0)
+            return
+    print("HIJO: no hay botón de", exe, flush=True)
+
+def estado_bloc(tag):
+    hs = [v.hwnd for v in ventanas.listar() if os.path.basename(v.exe).lower() == "notepad.exe"]
+    h = hs[0] if hs else 0
+    print(f"HIJO: [{tag}] bloc minimizado={bool(u32.IsIconic(h))} delante={u32.GetForegroundWindow() == h}", flush=True)
+
+paso(5000, lambda: estado_bloc("al abrir"))
+paso(5500, lambda: clic_boton_de("notepad.exe"))
+paso(6500, lambda: estado_bloc("1er clic (debe minimizar)"))
+paso(7000, lambda: clic_boton_de("notepad.exe"))
+paso(8000, lambda: estado_bloc("2o clic (debe volver)"))
+paso(8500, lambda: clic_boton_de("notepad.exe"))
+paso(9500, lambda: estado_bloc("3er clic (debe minimizar)"))
+paso(10000, lambda: foto("isla", True))
+paso(10500, lambda: aj.servicio().poner("barra_forma", "unida"))
+paso(11300, lambda: foto("unida", True))
+paso(11800, lambda: aj.servicio().poner("fondo", "azul" if "azul" in aj.COLORES else list(aj.COLORES)[-1]))
+paso(12500, lambda: (foto("unida_color", True), print("HIJO: fondos", list(aj.COLORES), flush=True)))
+paso(13000, lambda: aj.servicio().poner("barra_forma", "isla"))
+paso(13200, lambda: foto("transicion", True))
+paso(14000, lambda: print("HIJO: listo", flush=True))
 for ms, f in pasos:
     QTimer.singleShot(ms, f)
 

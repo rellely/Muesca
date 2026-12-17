@@ -47,6 +47,7 @@ def _predeterminados() -> dict:
         "apartados_ocultos": [],
         "widgets_ocultos": [],
         "barra_tareas": config.BARRA_TAREAS,
+        "barra_forma": config.BARRA_FORMA,
     }
 
 

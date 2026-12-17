@@ -44,6 +44,7 @@ ANIM_FORMA_MS = 460        # animación al cambiar entre notch e isla
 
 # Barra de tareas de Muesca (sustituye a la de Windows). También en Configuración.
 BARRA_TAREAS = False
+BARRA_FORMA = "isla"       # "isla" (flotando) o "unida" (pegada al borde de abajo, como el notch)
 
 # Con una ventana maximizada el notch se reduce a una barrita (se abre con un clic);
 # en pantalla completa se esconde del todo.

@@ -22,11 +22,13 @@ import sys
 from ctypes import wintypes
 
 from PySide6.QtCore import QEasingCurve, QPoint, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QAction, QColor, QPainter, QPainterPath, QPen, QPixmap, QImage, QTransform
+from PySide6.QtGui import (QAction, QColor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap, QImage,
+                           QTransform)
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QWidget
 
 import config
-from services import cristal, win32
+from notch.forma import construir_forma_general
+from services import ajustes, cristal, win32
 from services.audio import altavoces
 from taskbar import anclados, ocultos, shell, ventanas
 from taskbar.botones import Bandeja, BotonApp, BotonInicio, BotonOcultos, nombre_app
@@ -98,6 +100,13 @@ class VentanaBarra(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self._hwnd = int(self.winId())
         win32.quitar_adornos_dwm(self._hwnd)
+        # Que al pulsar la barra no se quede ella como ventana activa: si no, al
+        # volver a pulsar una app abierta parecería que no está delante y no se minimizaría
+        u = ctypes.WinDLL("user32")
+        u.GetWindowLongW.restype = ctypes.c_long
+        estilo = u.GetWindowLongW(wintypes.HWND(self._hwnd), -20)
+        u.SetWindowLongW(wintypes.HWND(self._hwnd), -20, estilo | 0x08000000)  # WS_EX_NOACTIVATE
+        self._ultima_activa = 0  # última ventana activa que no es de Muesca
 
         # Pastilla con el contenido; los extremos elásticos lo mantienen centrado
         # mientras la pastilla cambia de ancho
@@ -131,6 +140,14 @@ class VentanaBarra(QWidget):
         self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._anim.valueChanged.connect(self._al_ancho)
 
+        # Forma: 0 = isla (flotando), 1 = unida al borde de abajo (como el notch colgando)
+        self._unida = 1.0 if config.BARRA_FORMA == "unida" else 0.0
+        self._anim_forma = QVariantAnimation(self)
+        self._anim_forma.setDuration(config.ANIM_FORMA_MS)
+        self._anim_forma.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._anim_forma.valueChanged.connect(self._al_forma)
+        ajustes.servicio().cambiado.connect(self._al_cambiar_ajuste)
+
         self._botones: dict[str, BotonApp] = {}
         self._orden: list[str] = []        # orden estable de las apps no ancladas
         self._anclados = anclados.listar()
@@ -140,10 +157,8 @@ class VentanaBarra(QWidget):
         # Fondo: color sólido o cristal (igual que el notch)
         self._fondo: QPixmap | None = None
         self._hilo = None
-        if cristal.preparar(self._hwnd) == "desenfoque":
-            self._hilo = cristal.HiloCristal(self)
-            self._hilo.set_fps(10)
-            self._hilo.listo.connect(self._al_fondo)
+        if config.MODO_FONDO == "auto" and cristal.preparar(self._hwnd) == "desenfoque":
+            self._crear_hilo()
 
         self._reloj_apps = QTimer(self)
         self._reloj_apps.timeout.connect(self.refrescar)
@@ -209,19 +224,64 @@ class VentanaBarra(QWidget):
         self._aplicar_region()
         self.update()
 
+    def _hueco_abajo(self) -> float:
+        """Separación respecto al borde de abajo: MARGEN en isla, 0 al estar unida."""
+        return MARGEN * max(0.0, 1.0 - 2.0 * self._unida)
+
     def _rect_pastilla(self) -> QRectF:
-        alto = self.height() - 2 * MARGEN
+        alto = self.height() - MARGEN - self._hueco_abajo()
         return QRectF((self.width() - self._ancho) / 2, MARGEN, self._ancho, alto)
 
-    def _forma(self, inflado: float = 0.0) -> QPainterPath:
-        camino = QPainterPath()
-        r = self._rect_pastilla().adjusted(-inflado, -inflado, inflado, inflado)
-        camino.addRoundedRect(r, RADIO + inflado, RADIO + inflado)
-        return camino
+    def _forma(self) -> QPainterPath:
+        """Isla: rectángulo redondeado. Unida: como el notch pero al revés (esquinas
+        redondeadas arriba y orejas cóncavas que se funden con el borde de abajo).
+        La transición primero cuadra las esquinas de abajo y luego saca las orejas."""
+        t = self._unida
+        r = self._rect_pastilla()
+        alto_total = float(self.height())
+        # Se construye como si el borde de la pantalla estuviera arriba y luego se refleja
+        cuerpo = QRectF(r.left(), self._hueco_abajo(), r.width(), r.height())
+        radio_borde = RADIO * max(0.0, 1.0 - 2.0 * t)
+        oreja = config.OREJA * max(0.0, 2.0 * t - 1.0)
+        camino = construir_forma_general(cuerpo, RADIO, oreja, radio_borde)
+        return QTransform(1, 0, 0, -1, 0, alto_total).map(camino)
+
+    def _al_forma(self, valor) -> None:
+        self._unida = float(valor)
+        self._al_ancho(self._ancho)
+
+    def _al_cambiar_ajuste(self, clave: str) -> None:
+        """Mismos colores y fondo que el notch, y forma elegida en Configuración > Barra."""
+        if clave == "barra_forma":
+            self._anim_forma.stop()
+            self._anim_forma.setStartValue(self._unida)
+            self._anim_forma.setEndValue(1.0 if config.BARRA_FORMA == "unida" else 0.0)
+            self._anim_forma.start()
+        elif clave == "fondo":
+            quiere_cristal = config.MODO_FONDO == "auto"
+            if quiere_cristal and self._hilo is None:
+                if cristal.preparar(self._hwnd) == "desenfoque":
+                    self._crear_hilo()
+                    self._actualizar_zona()
+            elif not quiere_cristal and self._hilo is not None:
+                self._hilo.detener()
+                self._hilo.deleteLater()
+                self._hilo = None
+                cristal.quitar(self._hwnd)
+                self._fondo = None
+            self.update()
+
+    def _crear_hilo(self) -> None:
+        self._hilo = cristal.HiloCristal(self)
+        self._hilo.set_fps(10)
+        self._hilo.listo.connect(self._al_fondo)
 
     def _aplicar_region(self) -> None:
         dpr = self.devicePixelRatioF()
-        poligono = self._forma(2).toFillPolygon(QTransform.fromScale(dpr, dpr))
+        forma = self._forma()
+        borde = QPainterPathStroker()
+        borde.setWidth(4)  # un poco más grande para no recortar el suavizado del borde
+        poligono = forma.united(borde.createStroke(forma)).toFillPolygon(QTransform.fromScale(dpr, dpr))
         win32.aplicar_region(self._hwnd, [(round(p.x()), round(p.y())) for p in poligono])
 
     def _actualizar_zona(self) -> None:
@@ -260,6 +320,15 @@ class VentanaBarra(QWidget):
         self.close()
 
     # ------------------------------------------------------------------ apps
+    def _activa(self) -> int:
+        """Ventana activa sin contar las de Muesca (barra, notch, menús)."""
+        h = ventanas.activa()
+        if h and ventanas.pid_de(h) != os.getpid():
+            self._ultima_activa = h
+        elif self._ultima_activa and not ventanas.es_visible_y_normal(self._ultima_activa):
+            self._ultima_activa = 0
+        return self._ultima_activa
+
     def refrescar(self) -> None:
         """Agrupar las ventanas abiertas por programa y actualizar los botones."""
         # Si se ancla o desancla algo en Windows, volver a leer los anclados
@@ -271,7 +340,7 @@ class VentanaBarra(QWidget):
             self._marca_anclados = marca
             self._anclados = anclados.listar()
         abiertas = ventanas.listar()
-        activa = ventanas.activa()
+        activa = self._activa()
         grupos: dict[str, list] = {}
         claves_ancladas = [a.lnk.lower() for a in self._anclados]
         for v in abiertas:
@@ -340,7 +409,7 @@ class VentanaBarra(QWidget):
         if not boton.ventanas:
             self._abrir_nueva(boton)
             return
-        activa = ventanas.activa()
+        activa = self._activa()
         indices = [i for i, v in enumerate(boton.ventanas) if v.hwnd == activa]
         if not indices:
             ventanas.activar(boton.ventanas[0].hwnd)
@@ -424,8 +493,13 @@ class VentanaBarra(QWidget):
             p.fillPath(forma, qcolor(config.CRISTAL_CAPA))
         else:
             p.fillPath(forma, qcolor(config.FONDO_SOLIDO))
-        p.setPen(QPen(QColor(*config.CONTORNO), 1))
-        p.drawPath(self._forma(-0.5))
+        p.save()
+        recorte = QPainterPath()  # unida: sin rayita sobre el borde de la pantalla
+        recorte.addRect(QRectF(0, 0, self.width(), self.height() - (2 if self._unida > 0.5 else 0)))
+        p.setClipPath(forma.intersected(recorte))  # el contorno, por dentro
+        p.setPen(QPen(QColor(*config.CONTORNO), 2))
+        p.drawPath(forma)
+        p.restore()
         # Rayita entre las apps y la bandeja
         s = self._separador.geometry().translated(self._pastilla.pos())
         p.setPen(QPen(QColor(255, 255, 255, 40), 1))

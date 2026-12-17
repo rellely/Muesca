@@ -126,6 +126,15 @@ def listar() -> list[Ventana]:
     return resultado
 
 
+def pid_de(hwnd: int) -> int:
+    return _pid(hwnd) if ES_WINDOWS else 0
+
+
+def es_visible_y_normal(hwnd: int) -> bool:
+    """Sigue existiendo, visible y sin minimizar."""
+    return bool(user32.IsWindow(hwnd) and user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd))
+
+
 def activa() -> int:
     return int(user32.GetForegroundWindow() or 0) if ES_WINDOWS else 0
 
