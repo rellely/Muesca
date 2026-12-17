@@ -72,9 +72,7 @@ jobs:
           Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);'
           function Barra { [W.U]::IsWindowVisible([W.U]::FindWindow("Shell_TrayWnd", $null)) }
           $aj = "$env:LOCALAPPDATA\Muesca\ajustes.json"
-          $datos = Get-Content $aj -Raw | ConvertFrom-Json
-          $datos.barra_tareas = $true
-          $datos | ConvertTo-Json | Set-Content $aj -Encoding utf8
+          Set-Content $aj -Encoding utf8 -Value '{"barra_tareas": true}' 
           Write-Host "Barra de Windows antes: $(Barra)"
           $p = Start-Process -FilePath "dist\Muesca\Muesca.exe" -PassThru
           Start-Sleep -Seconds 12
