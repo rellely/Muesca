@@ -1,10 +1,19 @@
-## Muesca 0.2
+## Muesca 0.3
 
-**Descarga:** `Muesca-0.2-windows.zip` (abajo, en *Assets*). Descomprímelo y abre **Muesca.exe**.
+**Descarga:** `Muesca-0.3-windows.zip` (abajo, en *Assets*). Descomprímelo y abre **Muesca.exe**.
 Si el *Control inteligente de aplicaciones* de Windows 11 lo bloquea, usa el código fuente
 (*Source code (zip)*) y abre **Abrir Muesca.cmd**.
 
-### Qué trae
+Si ya tenías la 0.2, descomprime la nueva y abre su `Muesca.exe`: tus ajustes y datos se
+conservan, y el arranque con Windows y el acceso del menú Inicio pasan solos a la carpeta nueva
+(puedes borrar la antigua).
+
+### Novedades
+- **Clic derecho en un hueco de la barra de tareas:** menú con *Administrador de tareas* y
+  *Configuración de la barra*.
+- **Clic derecho en el botón Inicio:** el menú de Windows+X, como en Windows.
+
+### Qué trae Muesca
 - **Notch** colgando o como isla dinámica: música con carátula y barra ondulada, controles
   rápidos, micrófono y llamadas, notificaciones, widgets, recordatorios, portapapeles y
   bandeja de archivos. Se reduce con ventanas maximizadas y se esconde en pantalla completa.

@@ -7,7 +7,7 @@ DPI de cada monitor. Para cambiar el aspecto, edita estos valores.
 
 # --- Identidad --------------------------------------------------------------
 NOMBRE_APP = "Muesca"          # nombre provisional; se cambia solo aquí
-VERSION = "0.2"
+VERSION = "0.3"
 
 # --- Forma del notch -------------------------------------------------------
 # Cerrado (pastilla)
