@@ -238,7 +238,7 @@ services/            acceso al sistema: audio, música, radios, notificaciones,
                      portapapeles, cristal, ajustes...
 assets/fuentes/      tipografía Inter
 taskbar/             barra de tareas: ventana, botones, apps, vigilante...
-diag/                pruebas que se ejecutan en Windows con GitHub Actions
+diag/                pruebas que se ejecutan en Windows con GitHub Actions.
 ```
 
 ## 
